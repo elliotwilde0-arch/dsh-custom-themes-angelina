@@ -16,12 +16,10 @@ const SUBPLUGIN_IDS = [
   'custom-theme-themes',
   'custom-theme-backgrounds',
   'custom-theme-appearance',
-  'custom-theme-reasoning',
   'custom-theme-effort',
   'custom-theme-working',
   'custom-theme-branding',
   'custom-theme-heatmap',
-  'custom-theme-injections',
   'custom-theme-tray',
 ]
 
@@ -29,12 +27,10 @@ const SUBPLUGIN_DIRS = [
   'themes',
   'backgrounds',
   'appearance',
-  'reasoning',
   'effort',
   'working',
   'branding',
   'heatmap',
-  'injections',
   'tray',
 ]
 

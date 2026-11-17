@@ -5,6 +5,49 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.9.0-rooftop.1] - 2026-11-17
+
+First release of the personal fork rebased onto upstream 0.9.0.
+
+**本次更新**：本定制分支合并上游 0.9.0，功能口径与上游一致；26 套主题、20 张壁纸、主题联动壁纸保持不变。
+
+### Changed
+
+- 合并上游 0.9.0（`9077273`）：跟随上游移除「流式渐显 / 写作墨水 / 思考展开」与重复的上下文注入显示
+  （`custom-theme-injections`，「注入显示」页签），并清理过期诊断套件与设计稿文件。旧存档中的
+  `streamingFadeDuration`、`streamingFadeInk`、`reasoningExpand` 字段会被忽略，正文行距设置不受影响。
+- 设置面板页签按上游重排：「排版」「滑块」独立成页，复选框改为开关样式。
+
+### Kept
+
+- 26 套 CSS 主题（含「暮色天台 Dusk Rooftop」）、20 张预置壁纸，以及首次启动自动写入的 seed 逻辑（只补缺失、不覆盖已存在文件）。
+- 主题与壁纸联动（`@background` 声明 + 「跟随主题」开关），手动选图 / 上传仍可固定自己的壁纸。
+
+## [0.9.0] - 2026-11-13
+
+This release retires the streaming text effects and reasoning-expansion controls, and removes the custom
+context-injection renderer now that DSH 0.2.2-rc.3 shows ordinary Context rows itself. It also deletes the
+obsolete diagnostics and design-only files. Line spacing, themes, wallpapers and the other current controls stay.
+
+**本次更新**：移除流式渐显、写作墨水、思考展开及重复的上下文注入显示；保留正文行距、主题、壁纸等现有功能，并清理过期诊断与设计文件。
+
+### Removed
+
+- **BREAKING：移除流式渐显、写作墨水与思考展开。** 删除 `stream-ink` 与 `reasoning` 子插件，以及渐显时长、
+  墨水浓度、思考内容展开模式和快捷预设；本地存储中的 `streamingFadeDuration`、`streamingFadeInk`、
+  `reasoningExpand` 字段会被忽略，正文行距设置不受影响。
+- **BREAKING：移除重复的上下文注入显示。** 官方从 [`44ad857`](https://github.com/deepseek-ai/deepseek-harness/commit/44ad857798f1d957ed982c431b6e889b4ca6e288)
+  起恢复普通 Context 注入的折叠行，并覆盖技能、工作区规则与会话引用等场景；插件因此删除自定义会话节点、
+  「注入显示」设置页签及 `custom-theme-injections` 子插件，避免同一事件被重复渲染。
+
+### Notes
+
+- **仓库维护清理。** 删除过期诊断套件、无引用的 Gemini 滑条设计演示及旧发版技能，不影响运行时功能。
+- **版本要求。** 现有功能的最低 DSH 版本仍为 0.2.1；官方上下文注入行需要 DSH 0.2.2-rc.2 或更高版本，
+  旧版 DSH 不再由本插件补显示。
+
 ## [0.8.0] - 2026-10-24
 
 This release adds the Claude theme and a start-page usage heatmap. The theme gives the whole shell the

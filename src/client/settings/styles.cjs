@@ -2,7 +2,6 @@
  * settings/styles.cjs — the settings page's own stylesheet.
  */
 const { EFFORT_CSS } = require('../effort/styles.cjs')
-const { INJECTION_CSS } = require('../injections/constants.cjs')
 
 const PAGE_CSS = `
 .dsh-extra-page, .dct-page { display: flex; flex-direction: column; gap: 14px; max-width: 780px; padding: 4px 0 28px; box-sizing: border-box; }
@@ -66,12 +65,12 @@ const PAGE_CSS = `
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 .dct-tab-btn:disabled, div[data-tabs="custom-theme-tabs"] button[role="tab"]:disabled { opacity: 0.45; cursor: default; }
-/* Seven tabs share one 564px strip inside the settings panel. The shell's
+/* Six tabs share one 564px strip inside the settings panel. The shell's
  * SegmentedControl sizes its cells by count, so the 13px labels no longer fit;
  * a 12px label with the same fixed cells keeps every tab readable and, because
  * the weight stays 500, keeps the selected tab from widening its cell. */
 .dct-page [role="tablist"] button[role="tab"] { padding: 0 2px; font-size: 12px; }
-/* On a narrow window seven cells no longer fit one row, so let them wrap into
+/* On a narrow window six cells no longer fit one row, so let them wrap into
  * two rows and paint the selected cell here: the shell's moving indicator is
  * positioned for a single row and would sit behind the wrong tab after a wrap. */
 @media (max-width: 700px) {
@@ -182,42 +181,6 @@ const PAGE_CSS = `
 .dct-capsule-icon svg { display: block; }
 .dct-capsule-group.dct-capsule-sm .dct-capsule-icon { font-size: 12px; }
 
-/* Interactive Range Slider + Number control */
-.dct-slider-control { display: inline-flex; align-items: center; gap: 10px; width: 100%; max-width: 280px; }
-.dct-slider {
-  flex: 1 1 auto;
-  height: 4px;
-  -webkit-appearance: none;
-  appearance: none;
-  background: var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.25));
-  border-radius: 4px;
-  outline: none;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-.dct-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--dsw-alias-brand-primary, #4078c0);
-  border: 2px solid var(--dsw-alias-bg-layer-1, #ffffff);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  cursor: pointer;
-  transition: transform 0.12s ease;
-}
-.dct-slider::-webkit-slider-thumb:hover { transform: scale(1.2); }
-.dct-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--dsw-alias-brand-primary, #4078c0);
-  border: 2px solid var(--dsw-alias-bg-layer-1, #ffffff);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  cursor: pointer;
-}
-.dct-slider-input-wrap { display: inline-flex; align-items: center; gap: 4px; }
-
 /* Informative Detail Banner */
 .dct-detail-banner {
   display: flex;
@@ -233,10 +196,6 @@ const PAGE_CSS = `
 }
 .dct-detail-icon { font-size: 14px; line-height: 1; flex-shrink: 0; display: inline-flex; align-items: center; }
 .dct-detail-icon svg { display: block; }
-
-/* Preset pills */
-.dct-presets-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 2px 0 6px; flex-wrap: wrap; }
-.dct-presets-label { font-size: 12px; color: var(--dsw-alias-label-secondary, inherit); font-weight: 500; }
 
 /* Hidden accessible element (synchronizes native selects/inputs with capsules for test & a11y compatibility) */
 .dct-sr-only {
@@ -303,7 +262,6 @@ const PAGE_CSS = `
   border: 1px solid var(--dsw-alias-border-l1, currentColor);
   border-radius: 7px;
 }
-.dct-unit { font-size: 12px; color: var(--dsw-alias-label-secondary, inherit); margin: 0 2px 0 1px; align-self: center; }
 .dct-sub { margin-top: 2px; align-items: flex-start; }
 .dct-sub .dct-wrap .dct-select { max-width: 140px; }
 .dct-area {
@@ -406,7 +364,7 @@ const PAGE_CSS = `
 @keyframes dct-work-band-text { 0% { transform: translateX(100%); } 66.6667%, 100% { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) { .dct-work-sweep { display: none; } }
 
-/* Modern toggle switch for injections and checkboxes */
+/* Modern toggle switch for feature checkboxes */
 .dct-toggle {
   display: inline-flex;
   align-items: center;
@@ -512,7 +470,6 @@ const PAGE_CSS = `
 .dct-schematic-dock { grid-area: dock; z-index: 1; position: relative; }
 .dct-schematic-main { grid-area: main; z-index: 1; position: relative; display: grid; grid-template-rows: minmax(0, 1fr) 28px; gap: 6px; }
 
-${INJECTION_CSS}
 ${EFFORT_CSS}
 `
 

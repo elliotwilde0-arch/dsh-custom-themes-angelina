@@ -122,27 +122,6 @@ const { applyThemePicture, pictureForTheme } = require('./theme/backgrounds.cjs'
 const { readSavedAppearance } = require('./appearance/constants.cjs')
 const { readSaved, writeSaved } = require('./theme/selection.cjs')
 const { workingEffectCss } = require('./working/constants.cjs')
-const {
-  INJECTION_CSS,
-  INJECTION_ENTRY_ORDER,
-  INJECTION_KIND,
-  INJECTION_NODE_SLOT,
-  INJECTION_SUMMARY_LIMIT,
-  INJECTION_TEXT_LIMIT,
-  INJECTIONS_KEY,
-} = require('./injections/constants.cjs')
-const { injectionDefinition, injectionSummary } = require('./injections/definition.cjs')
-const { injectionForm, injectionIsWaking, injectionProducer, injectionState, injectionText } = require('./injections/model.cjs')
-const { createInjectionBridge } = require('./injections/bridge.cjs')
-const { InjectionNodeView, registerInjectionDefinition } = require('./injections/view.cjs')
-const {
-  injectionSeamOf,
-  readSavedInjections,
-  setInjectionBridge,
-  setInjectionSeam,
-  setInjectionSettings,
-  writeSavedInjections,
-} = require('./injections/state.cjs')
 const { PluginUpdateAction, PluginUpdateBadge, PluginUpdateSection, UpdateRow } = require('./update/rows.cjs')
 
 const createThemeOverrides = require('./theme/overrides.cjs')
@@ -152,8 +131,6 @@ const createBranding = require('./branding/index.cjs')
 const createBrandHeroWording = require('./branding/locale.cjs')
 const { BRANDING_DEFAULTS, REGIONS, brandingCss, normalizeBranding } = require('./branding/constants.cjs')
 const { readSavedBranding, writeSavedBranding } = require('./branding/store.cjs')
-const createStreamInk = require('./stream-ink/index.cjs')
-const createReasoningExpand = require('./reasoning/auto-expand.cjs')
 const createWorking = require('./working/index.cjs')
 const createRunningLabel = require('./working/label.cjs')
 const createHeatmap = require('./heatmap/index.cjs')
@@ -196,30 +173,10 @@ module.exports = {
      * The features, built in the order their own setup assumes: the three sheets
      * above are in the document before the background layer and the appearance
      * sheet append theirs, so equal-specificity rules keep the order they had.
-     *
-     * `appearance` names the ink and the reasoning tick before either exists —
-     * applying the appearance choices re-ticks both — so it is handed calls that
-     * resolve when they run, which is after the two below are built.
      */
-    const ticks = { ink: () => {}, reasoning: () => {} }
     const theme = createThemeOverrides({ ctx, signal, style: themeStyle })
     const backgrounds = createBackgrounds({ ctx })
-    const appearance = createAppearance({
-      tickReasoningExpand: () => ticks.reasoning(),
-      tickStreamInk: () => ticks.ink(),
-    })
-    /** The conversation-stream choices in force, read live by the two features below. */
-    const appearanceSettings = () => appearance.settings()
-    const ink = createStreamInk({ ctx, appearanceSettings })
-    const reasoning = createReasoningExpand({
-      appearanceSettings,
-      clearStreamInk: ink.clearStreamInk,
-      disposeInkStyle: ink.disposeInkStyle,
-      scheduleStreamInk: ink.scheduleStreamInk,
-      streamInkTargets: ink.streamInkTargets,
-    })
-    ticks.ink = ink.tickStreamInk
-    ticks.reasoning = reasoning.tickReasoningExpand
+    const appearance = createAppearance()
     const working = createWorking({ ctx })
     const runningLabel = createRunningLabel({ ctx, currentPhrase: working.currentPhrase })
     // The two customization regions: the sidebar's brand and the welcome header. Like
@@ -251,11 +208,9 @@ module.exports = {
       applyTheme: theme.applyTheme,
       ctx,
       effortLevelsRow,
-      injectionSeamOf,
       listBackgrounds,
       listSubplugins,
       listThemes,
-      setInjectionSettings,
       setWorkingSettings: working.setWorkingSettings,
       signal,
       themeChangeListeners: theme.themeChangeListeners,
@@ -290,7 +245,7 @@ module.exports = {
     } else {
       backgrounds.applyBackgroundsWhenReady(savedBackgrounds)
     }
-    // The line-spacing and stream-ink choices need no shell element to exist.
+    // The line-spacing choices need no shell element to exist.
     appearance.applyAppearance(readSavedAppearance())
 
     /** The detach function of the running label's rewrite, while one is installed. */
@@ -314,7 +269,6 @@ module.exports = {
       workingStyle.remove()
       backgrounds.disposeLayerStyle()
       appearance.disposeStyle()
-      reasoning.dispose()
     })
 
     ctx.slots.inject('settings.section', () => ctx.slots.register({
@@ -389,42 +343,6 @@ module.exports = {
           // The slot's own props usually carry the session; this is the second way in.
           inject: (sessionId) => ({ sessionId }),
         }, effortSliderEntry(scope)))
-      })
-    }
-
-    /*
-     * The restored injected-context rows.
-     *
-     * One Definition on the conversation's own registry and one keyed entry in the Chat
-     * view's node slot; between them they put back the rows the shell stopped drawing.
-     * The injection is nested for the same reason the slider's is — `uiConversation` is
-     * the shell's, and a build that does not expose it must still get the themes, the
-     * backgrounds and the settings page. Only the switch in the page goes quiet, and the
-     * row says so.
-     *
-     * With the choice off, nothing is registered and the transcript is the shell's own.
-     */
-    if (typeof ctx.inject === 'function') {
-      ctx.inject(['slots', 'uiConversation'], (scope) => {
-        if (scope.uiConversation === undefined || typeof scope.uiConversation.events?.register !== 'function') {
-          setInjectionSeam('absent')
-          return
-        }
-        setInjectionSeam('ready')
-        scope.slots.inject(INJECTION_NODE_SLOT, () => scope.slots.register({
-          name: INJECTION_NODE_SLOT,
-          key: INJECTION_KIND,
-          order: INJECTION_ENTRY_ORDER,
-          locale: LOCALE_NS,
-        }, InjectionNodeView))
-        const bridge = createInjectionBridge(ctx, scope.uiConversation)
-        setInjectionBridge(bridge)
-        bridge.sync()
-        ctx.effect(() => () => {
-          setInjectionBridge(null)
-          setInjectionSeam('unknown')
-          bridge.dispose()
-        })
       })
     }
 
@@ -566,26 +484,6 @@ module.exports = {
     normalizeEffortTheme,
     readSavedEffortTheme,
     writeSavedEffortTheme,
-    INJECTIONS_KEY,
-    INJECTION_CSS,
-    INJECTION_KIND,
-    INJECTION_NODE_SLOT,
-    INJECTION_SUMMARY_LIMIT,
-    INJECTION_TEXT_LIMIT,
-    injectionDefinition,
-    injectionState,
-    injectionIsWaking,
-    injectionText,
-    injectionSummary,
-    injectionProducer,
-    injectionForm,
-    createInjectionBridge,
-    registerInjectionDefinition,
-    injectionSeamOf,
-    readSavedInjections,
-    writeSavedInjections,
-    setInjectionSettings,
-    InjectionNodeView,
     BRANDING_DEFAULTS,
     brandingRegions: REGIONS,
     brandingCss,

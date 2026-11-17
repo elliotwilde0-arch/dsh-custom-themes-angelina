@@ -4,19 +4,19 @@
 
 **让你的 DeepSeek Harness 焕发全新色彩与现代交互体验**
 
-自由定制 CSS 主题 · 多分区壁纸工作台 · 星空粒子推理滑条 · 正文行距与流式动效 · 深度思考展开策略
+自由定制 CSS 主题 · 多分区壁纸工作台 · 星空粒子推理滑条 · 正文行距 · 思考状态动效
 
 [![npm version](https://img.shields.io/npm/v/dsh-custom-theme.svg?style=flat-square)](https://www.npmjs.com/package/dsh-custom-theme)
 [![license](https://img.shields.io/npm/l/dsh-custom-theme.svg?style=flat-square)](https://github.com/Sparrived/dsh-custom-theme/blob/main/LICENSE)
 [![DSH Compatibility](https://img.shields.io/badge/DSH-0.2.1+-blue.svg?style=flat-square)](https://github.com/deepseek-ai/dsh)
-[![Tests Passing](https://img.shields.io/badge/tests-278%20passed-brightgreen.svg?style=flat-square)](https://github.com/Sparrived/dsh-custom-theme)
+[![Tests Passing](https://img.shields.io/badge/tests-235%20passed-brightgreen.svg?style=flat-square)](https://github.com/Sparrived/dsh-custom-theme)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](https://github.com/Sparrived/dsh-custom-theme/pulls)
 
 [English](README.en.md) | **简体中文**
 
 </div>
 
-> **本仓库是个人定制分支**：在 0.8.0 基础上预置 26 套主题与 20 张背景图，首次启动自动写入本地主题目录；主题切换会联动「整体」背景图（可在背景卡片取消「跟随主题」固定自己的图）。上游项目是 [Sparrived/dsh-custom-theme](https://github.com/Sparrived/dsh-custom-theme)。安装方式见下方[「本定制版」](#本定制版预置-26-套主题--20-张背景)，素材来源见 [CREDITS.md](CREDITS.md)。
+> **本仓库是个人定制分支**：在上游 0.9.0 基础上预置 26 套主题与 20 张背景图，首次启动自动写入本地主题目录；主题切换会联动「整体」背景图（可在背景卡片取消「跟随主题」固定自己的图）。上游项目是 [Sparrived/dsh-custom-theme](https://github.com/Sparrived/dsh-custom-theme)。安装方式见下方[「本定制版」](#本定制版预置-26-套主题--20-张背景)，素材来源见 [CREDITS.md](CREDITS.md)。
 
 ---
 
@@ -30,12 +30,10 @@ DeepSeek Harness 原生仅提供亮色、暗色与跟随系统三种预设，缺
 - 🌌 **星空与深海·推理等级滑条**：移植并升级物理流光滑条，包含 **Codex 星空星轨** 与 **DeepSeek 深海游鲸** 两套动态粒子主题，拖拽顺滑、能量澎湃。
 - ✍️ **正文行距微调**：在官方字号行高的基础上叠加 -2px～+6px 行间距增量，长文阅读更舒适；字号与字体沿用官方「通用设置」。
 - 🏷️ **界面定制与自定义 CSS**：侧边栏品牌（文字、图标）与欢迎标题（标题、徽章、图标）可整体替换，并附三个原样注入的 CSS 编辑框与稳定的 `data-dct-*` 钩子。
-- 🌊 **打字机流式渐显与墨晕**：文本流式输出时平滑淡入，彻底消除字符跳动；支持微调过渡时间与初始落笔墨晕浓度。
 - 💬 **思考状态文案与光效**：支持自定义模型思考时的文字并实现多词轮播；内置官方扫光、哑光流光、七彩炫光、静态及隐藏等多种光效。
 - 🧠 **第三方模型推理档位自动补全**：自动为未声明推理档位的第三方模型注入 `off / low / high / max` 档位配置，附带字节级安全备份与回滚机制。
-- 🔍 **上下文注入提示与折叠增强**：恢复官方隐藏的「上下文注入」（技能、规则、参考等）卡片；支持自定义思考过程（Reasoning）的自动展开与折叠时机。
 - 🔥 **开始页用量热力图**：在欢迎语与输入框之间展示最近 26 周的本地会话用量，附会话数、Token 总量、活跃天数、高峰时段与最常用模型；支持全部 / 30 天 / 7 天统计与独立开关。
-- ⚡ **零外部依赖 · 极速轻量**：纯原生实现，不引入额外第三方运行时包，278 自动化测试保证极致稳定性与无闪烁渲染。
+- ⚡ **零外部依赖 · 极速轻量**：纯原生实现，不引入额外第三方运行时包，235 自动化测试保证极致稳定性与无闪烁渲染。
 
 ---
 
@@ -255,11 +253,8 @@ DeepSeek Harness 原生仅提供亮色、暗色与跟随系统三种预设，缺
 | 功能模块 | 说明 |
 | :--- | :--- |
 | **✍️ 正文行距** | 在官方字号行高基础上叠加 -2px～+6px 行间距增量，跟随官方正文字号自动缩放；字号与字体请使用官方「通用设置」。 |
-| **🌊 流式渐显动效** | 告别字符生硬闪烁，内置「清爽快速」、「柔和缓显」等预设，字符产生时柔和淡入，阅读更舒适。 |
 | **🧠 推理档位自动补全** | 一键为未在配置文件中显式声明档位的第三方模型（如 Gemini、自定义网关）赋予推理强度调节能力。 |
-| **🔍 上下文注入提示恢复** | 还原被折叠的 Agent 技能、工作区规则和前置指令注入通知，方便开发者排查上下文状态。 |
 | **🔥 开始页用量热力图** | 把本机会话列表的 Token 用量画成 26 周热力图，附带 6 个统计格与全部 / 30 天 / 7 天视图，可单独关闭。 |
-| **📖 推理展开策略** | 可选 `streaming`（生成中展开、生成完毕自动折叠）、`keep`（保持展开）、`always`（全部展开）或 `off`。 |
 | **🔄 在线一键升级** | 自动静默检测 npm 镜像源新版本，设置页直接展示更新通知与升级按钮。 |
 
 ---
@@ -268,7 +263,7 @@ DeepSeek Harness 原生仅提供亮色、暗色与跟随系统三种预设，缺
 
 ### 本定制版：预置 26 套主题 + 20 张背景
 
-这是基于 0.8.0 的个人分支，出厂即带 26 套主题——含自制配色「暮色天台 Dusk Rooftop」（`angelina`，配图取自社区同人素材）、上游四套主题的磨砂粘性页头加强版，以及 21 套单文件移植皮肤——和 20 张配套背景图。首次启动时，缺失的主题与背景会一次性写入 `$DSH_HOME/themes` 与 `$DSH_HOME/backgrounds`；**已存在的文件（包括你自己改过的）不会被覆盖**，删掉的会补回来。
+这是基于上游 0.9.0 的个人分支，出厂即带 26 套主题——含自制配色「暮色天台 Dusk Rooftop」（`angelina`，配图取自社区同人素材）、上游四套主题的磨砂粘性页头加强版，以及 21 套单文件移植皮肤——和 20 张配套背景图。首次启动时，缺失的主题与背景会一次性写入 `$DSH_HOME/themes` 与 `$DSH_HOME/backgrounds`；**已存在的文件（包括你自己改过的）不会被覆盖**，删掉的会补回来。
 
 在 Windows PowerShell 里装（桌面版；装完重启一次 DSH）：
 
@@ -278,7 +273,7 @@ DeepSeek Harness 原生仅提供亮色、暗色与跟随系统三种预设，缺
 
 - 换电脑时只需这一条（无需网盘）：pnpm 会从 GitHub 拉取本仓库并装进当前 profile。
 - 仓库名与包名不同：仓库叫 `dsh-custom-themes-angelina`，包名仍是 `dsh-custom-theme`——DSH 靠包名识别插件，改包名会让 `cordis.patch.yml` 里的行失效。
-- 想锁定到某个版本（最稳）：在地址后加 tag 或提交号，例如 `...#v0.8.0-rooftop.3`；以后就是可复现的同一份内容。
+- 想锁定到某个版本（最稳）：在地址后加 tag 或提交号，例如 `...#v0.9.0-rooftop.1`；以后就是可复现的同一份内容。
 - 更新：把 `add` 换成带新提交号的同一条命令即可覆盖旧解析。
 - 若网络访问 GitHub 受限，先给这条命令配好代理，例如 `$env:HTTPS_PROXY='http://127.0.0.1:7897'`。
 
@@ -389,7 +384,7 @@ dsh-custom-theme/
 │   ├── themes.mjs               # 纯主题规则（ID白名单、防目录逃逸、图片嗅探）
 │   ├── effort-levels.mjs        # 针对 cordis.patch.yml 的精准 AST/文本修补
 │   ├── update.mjs               # npm Registry 客户端与更新缓存
-│   └── client/                  # 浏览器前端模块源码（拆分为 55 个细分功能模块）
+│   └── client/                  # 浏览器前端模块源码（拆分为 47 个细分功能模块）
 ├── lib/
 │   └── client.js                # 前端打包产物：零外部依赖的单文件模块（动态注入 Web GUI）
 ├── themes/                      # 官方内置种子主题（one-dark, monokai-pro, gov, claude）
@@ -404,7 +399,7 @@ dsh-custom-theme/
 
 ## 🧪 质量与测试
 
-本项目拥有严苛的质量保障体系，包含 278 个自动化测试用例：
+本项目拥有严苛的质量保障体系，包含 235 个自动化测试用例：
 
 ```bash
 # 运行全部单元测试与架构完整性校验
