@@ -373,6 +373,108 @@ test('a growing transcript does not repaint the zones', () => {
   booted.dispose()
 })
 
+test('composer contents changing do not repaint the zones', () => {
+  const picture = { name: 'bg.jpg', opacity: 0.2, panelOpacity: 90, blur: 0, size: 'cover', position: 'center' }
+  const booted = boot({ backgrounds: { global: picture } })
+  const seat = booted.document.querySelector('[data-composer-seat]')
+  assert.equal(seat.getAttribute('data-dct-zone'), 'composer', 'the composer seat was never painted')
+
+  // Sending a message swaps the send button for a stop button and adds the composer card to
+  // the seat. Those nodes arrive inside a zone painted at its anchor (the card does not cover
+  // the seat), so they are the shell's own content, not a new surface: repainting the whole
+  // window for them is what made every send flash the wallpaper.
+  const originalGetItem = storage.getItem
+  let reads = 0
+  storage.getItem = (key) => {
+    reads += 1
+    return originalGetItem(key)
+  }
+  try {
+    const card = createElement('div')
+    card.rect = { left: 460, top: 810, right: 1440, bottom: 880, width: 980, height: 70 }
+    card.computedBackground = 'rgb(20, 30, 40)'
+    card.setAttribute('data-composer-card', '')
+    seat.append(card)
+    booted.triggerMutation([{ type: 'childList', target: seat, addedNodes: [card], removedNodes: [] }])
+    assert.equal(reads, 0, 'adding the composer card re-ran the repaint pass')
+
+    const send = createElement('button')
+    send.rect = { left: 1400, top: 840, right: 1432, bottom: 872, width: 32, height: 32 }
+    send.computedBackground = 'rgb(80, 120, 200)'
+    card.append(send)
+    booted.triggerMutation([{ type: 'childList', target: card, addedNodes: [send], removedNodes: [] }])
+    assert.equal(reads, 0, 'mounting the send button re-ran the repaint pass')
+
+    send.remove()
+    const stop = createElement('button')
+    stop.rect = { ...send.rect }
+    stop.computedBackground = 'rgb(80, 120, 200)'
+    card.append(stop)
+    booted.triggerMutation([{ type: 'childList', target: card, addedNodes: [stop], removedNodes: [send] }])
+    assert.equal(reads, 0, 'swapping the send button for the stop button re-ran the repaint pass')
+  } finally {
+    storage.getItem = originalGetItem
+  }
+  // The composer is still on the picture and still at the painted seat.
+  assert.equal(seat.getAttribute('data-dct-zone'), 'composer')
+  booted.dispose()
+})
+
+test('replacing the conversation panel leaves the untouched zones on their layers', () => {
+  const picture = { name: 'bg.jpg', opacity: 0.2, panelOpacity: 90, blur: 0, size: 'cover', position: 'center' }
+  const booted = boot({ backgrounds: { global: picture } })
+  const column = booted.document.querySelector('[class*="_centerCol"]')
+  const oldSurface = zoneSurface('[class*="_centerCol"]')
+  const sidebar = booted.document.querySelector('[class*="_sidebarCol"]')
+  assert.equal(sidebar.getAttribute('data-dct-zone'), 'sidebar', 'the sidebar was never painted')
+  const sidebarImage = sidebar.style.getPropertyValue('--dct-bg-image')
+  assert.ok(sidebarImage.includes('bg.jpg'), `the sidebar got no picture: ${sidebarImage}`)
+  const sheetBefore = sheetCss(booted, 'background-layer')
+
+  // A switch replaces the conversation panel. The sidebar, frame and their layers are not
+  // rebuilt, so an incremental pass must not clear them; a full clear would take the whole
+  // window's wallpaper down until every layer rasterised again.
+  let sidebarWrites = 0
+  const originalSet = sidebar.style.setProperty.bind(sidebar.style)
+  const originalRemove = sidebar.style.removeProperty.bind(sidebar.style)
+  sidebar.style.setProperty = (...args) => {
+    sidebarWrites += 1
+    originalSet(...args)
+  }
+  sidebar.style.removeProperty = (...args) => {
+    sidebarWrites += 1
+    originalRemove(...args)
+  }
+  const originalGetItem = storage.getItem
+  let reads = 0
+  storage.getItem = (key) => {
+    reads += 1
+    return originalGetItem(key)
+  }
+  try {
+    const surface = createElement('div')
+    surface.rect = { ...column.rect }
+    surface.computedBackground = 'rgb(24, 24, 24)'
+    oldSurface.remove()
+    column.append(surface)
+    booted.triggerMutation([{ type: 'childList', target: column, addedNodes: [surface], removedNodes: [oldSurface] }])
+    assert.ok(reads > 0, 'the replaced conversation panel was not repainted')
+    assert.equal(surface.getAttribute('data-dct-zone'), 'conversation', 'the new panel got no picture')
+    assert.ok(surface.getAttribute('data-dct-layer') !== null, 'the new panel got no layer')
+    assert.equal(oldSurface.getAttribute('data-dct-zone'), null, 'the old panel kept its markers')
+    assert.equal(oldSurface.style.getPropertyValue('--dct-bg-image'), '', 'the old panel kept its layer properties')
+  } finally {
+    storage.getItem = originalGetItem
+    sidebar.style.setProperty = originalSet
+    sidebar.style.removeProperty = originalRemove
+  }
+  assert.equal(sidebarWrites, 0, 'the untouched sidebar was torn down and repainted with the conversation')
+  assert.equal(sidebar.getAttribute('data-dct-zone'), 'sidebar')
+  assert.equal(sidebar.style.getPropertyValue('--dct-bg-image'), sidebarImage, 'the sidebar lost its picture')
+  assert.equal(sheetCss(booted, 'background-layer'), sheetBefore, 'the shared layer sheet was rewritten for a panel swap')
+  booted.dispose()
+})
+
 /** One of the plugin's own stylesheets, by the role it publishes. */
 function sheetCss(booted, role) {
   const element = booted.document.head.children.find((candidate) => candidate.dataset?.role === role)

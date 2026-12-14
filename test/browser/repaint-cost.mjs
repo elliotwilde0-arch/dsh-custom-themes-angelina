@@ -187,15 +187,26 @@ const PAGE = `<!doctype html>
     },
     Fragment: 'Fragment',
     memo: function (component) { return component },
+    forwardRef: function (component) { return component },
+    createContext: function (value) { return { Provider: function (props) { return props.children || null }, _currentValue: value } },
+    useContext: function (context) { return context && context._currentValue },
     useState: function (initial) { return [typeof initial === 'function' ? initial() : initial, function () {}] },
     useEffect: function () {},
+    useLayoutEffect: function () {},
     useMemo: function (factory) { return factory() },
     useCallback: function (callback) { return callback },
     useRef: function (initial) { return { current: initial === undefined ? null : initial } },
+    useSyncExternalStore: function (subscribe, getSnapshot) { return getSnapshot() },
+  };
+
+  var REACT_DOM = {
+    createPortal: function (node) { return node },
+    flushSync: function (callback) { return callback() },
   };
 
   function fakeRequire(id) {
     if (id === 'react') return REACT;
+    if (id === 'react-dom') return REACT_DOM;
     if (id === '@deepseek-ai/dsh-ui-primitives' || id === '@deepseek-ai/dsh-client-ui-primitives') return {};
     throw new Error('unexpected require: ' + id);
   }

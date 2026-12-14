@@ -63,11 +63,11 @@ module.exports = function (deps) {
     /**
      * The picture-layer stylesheet.
      *
-     * A `::before` layer cannot be styled inline, so its declarations live here. Each
-     * rule names the surface through the generated `data-dct-layer` attribute the
-     * paint pass sets, which keeps two zones that land on one surface from having to
-     * share a selector. The sheet is rebuilt on every pass and emptied on every
-     * clear, so a zone with no picture leaves nothing behind.
+     * A `::before` layer cannot be styled inline, so its static rule lives here. Each
+     * painted surface carries its picture settings in inline custom properties, so
+     * swapping one surface touches only that element: the sheet is not reassigned, and
+     * the other zones' rasterised layers are not invalidated. Chrome rules are
+     * published separately for the zones that currently have a picture.
      */
     /** Removal of that sheet, handed to the composition root's teardown. */
     let cleanupLayerStyle = () => {}
@@ -77,36 +77,15 @@ module.exports = function (deps) {
     cleanupLayerStyle = () => { layerStyle.remove() }
     document.head.append(layerStyle)
 
-    /** The layer rules of the current pass, in zone order. */
-    let layerRules = []
-
     /**
-     * Serial number behind each layer's own `data-dct-layer` attribute.
-     *
-     * The rule cannot be keyed on `data-dct-zone`: two zones can resolve to the same
-     * surface element (the composer seat sits inside the conversation column), and an
-     * element carries one value of each attribute, so the first zone's rule would
-     * stop matching as soon as the second zone overwrote the tag. A per-pass serial
-     * gives every painted layer a selector that is unique by construction.
-     */
-    let layerSerial = 0
-
-    /** Drop every layer rule; called at the start of each pass. */
-    function clearLayerRules() {
-      layerRules = []
-      layerSerial = 0
-      layerStyle.textContent = ''
-    }
-
-    /**
-     * Record one zone's picture layer.
+     * The static half of the layer sheet.
      *
      * The declaration block is what makes the picture its own layer rather than the
      * surface's `background-image`: only a separate box can carry the picture's own
      * alpha and a blur without fading or smearing the shell's text, which shares the
      * surface element. `z-index: -1` puts it under the shell's content, and
      * `inset: 0` sizes it to the surface, so the stack is panel fill → picture →
-     * content.
+     * content. The values come from custom properties written by the paint pass.
      *
      * A spread picture is anchored to the viewport instead of to its own box, and that is
      * what makes the whole-window entry look like one picture. The shell's columns are
@@ -117,26 +96,41 @@ module.exports = function (deps) {
      * every zone shows its own window onto the same picture and the seams disappear. A zone
      * with a picture of its own keeps the default: there the picture belongs to that zone,
      * and covering the zone is exactly what was asked for.
-     * @param theLayer - The selector's unique identifier.
-     * @param config - `name`, `opacity`, `size`, `position` and `blur` for the zone.
-     * @param spread - True when the picture comes from the whole-window entry and is being
-     * spread over a zone that has none of its own.
      */
-    function addLayerRule(theLayer, config, spread) {
-      layerRules.push(`[data-dct-layer="${theLayer}"]::before {
+    const LAYER_BASE_RULE = `[data-dct-layer]::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-image: url("${BACKGROUND_URL(config.name)}");
+  background-image: var(--dct-bg-image);
   background-repeat: no-repeat;
-  background-size: ${config.size};
-  background-position: ${config.position};
-  ${spread ? 'background-attachment: fixed;' : ''}
-  ${config.blur > 0 ? `filter: blur(${config.blur}px);` : ''}
-  opacity: ${Math.round(config.opacity * 1000) / 1000};
-}`)
+  background-size: var(--dct-bg-size);
+  background-position: var(--dct-bg-position);
+  background-attachment: scroll;
+  filter: var(--dct-bg-filter, none);
+  opacity: var(--dct-bg-opacity);
+}`
+
+    const LAYER_FIXED_RULE = `[data-dct-layer][data-dct-attachment="fixed"]::before { background-attachment: fixed; }`
+
+    /** Whether the shared base rules are currently published. */
+    let publishedBase = false
+
+    /** Zones whose chrome rules are currently in the sheet. */
+    let publishedChromeZones = new Set()
+
+    /** Zones that want a picture but had no anchor in the last pass. */
+    let lostZones = new Set()
+
+    /** Settings last applied, so the observer can tell a shell change from a settings change. */
+    let lastSettingsKey = null
+
+    /** Drop every layer rule; called at the start of each full pass. */
+    function clearLayerRules() {
+      if (layerStyle.textContent !== '') layerStyle.textContent = ''
+      publishedBase = false
+      publishedChromeZones = new Set()
     }
 
     /**
@@ -177,22 +171,42 @@ module.exports = function (deps) {
     /**
      * Take the shell's own rules and fades out of the way of a painted zone.
      *
-     * The rules go into the same per-pass sheet as the pictures, so a zone that loses its
-     * picture — or the next pass — puts the shell's chrome back with nothing left to undo.
+     * The rules go into the shared layer sheet for as long as the zone has a picture, so a
+     * zone that loses its picture — or the next full pass — puts the shell's chrome back with
+     * nothing left to undo.
      * @param zone - The zone being painted, from {@link ZONES}.
+     * @param rules - The rule list being assembled for the sheet.
      */
-    function addZoneChrome(zone) {
+    function addZoneChrome(zone, rules) {
       const chrome = ZONE_CHROME[zone.id]
       if (chrome === undefined) return
       for (const entry of chrome) {
         const scope = entry.selector === '' ? zone.selector : `${zone.selector} ${entry.selector}`
-        layerRules.push(`${scope} { ${entry.declarations} !important; }`)
+        rules.push(`${scope} { ${entry.declarations} !important; }`)
       }
     }
 
-    /** Publish the pass's layer rules as one sheet. */
+    /**
+     * Publish the layer sheet if anything about it changed.
+     *
+     * Both sets only grow during incremental repaints. Chrome is not withdrawn merely
+     * because a zone's anchor is transiently missing — rewriting the sheet would throw away
+     * every other zone's rasterised layer, which is the whole-window blink this pass exists
+     * to avoid. Full passes reset both through {@link clearLayerRules}.
+     */
     function flushLayerRules() {
-      layerStyle.textContent = layerRules.join('\n')
+      for (const surface of paintedSurfaces) {
+        if (surface.hasAttribute('data-dct-layer')) publishedBase = true
+        const owner = paintedOwners.get(surface)
+        if (owner !== undefined) publishedChromeZones.add(owner)
+      }
+      const rules = []
+      if (publishedBase) rules.push(LAYER_BASE_RULE, LAYER_FIXED_RULE)
+      for (const zone of ZONES) {
+        if (publishedChromeZones.has(zone.id)) addZoneChrome(zone, rules)
+      }
+      const sheet = rules.join('\n')
+      if (layerStyle.textContent !== sheet) layerStyle.textContent = sheet
     }
 
     /** Remove every inline property and attribute the previous application set. */
@@ -207,11 +221,41 @@ module.exports = function (deps) {
       paintedOwners = new Map()
       paintedPictures = new Map()
       paintedAnchors = new Map()
+      lastSettingsKey = null
+      lostZones = new Set()
       clearLayerRules()
       if (zoneTimer !== null) {
         window.clearTimeout(zoneTimer)
         zoneTimer = null
       }
+    }
+
+    /**
+     * Remove everything one painted surface carries, without disturbing the others.
+     *
+     * The incremental pass replaces a rebuilt panel while the sidebar, dock and other
+     * untouched zones keep both their markers and their rasterised layers. Only the
+     * properties and attributes this plugin wrote are removed, so the shell's own inline
+     * styles are left alone.
+     * @param surface - The painted surface to take off the picture.
+     */
+    function unpaintSurface(surface) {
+      zoneProperties = zoneProperties.filter(({ element, property }) => {
+        if (element !== surface) return true
+        element.style.removeProperty(property)
+        return false
+      })
+      zoneAttributes = zoneAttributes.filter(({ element, name }) => {
+        if (element !== surface) return true
+        element.removeAttribute(name)
+        return false
+      })
+      paintedSurfaces = paintedSurfaces.filter((element) => element !== surface)
+      paintedFills.delete(surface)
+      paintedOwners.delete(surface)
+      paintedPictures.delete(surface)
+      paintedAnchors.delete(surface)
+      zoneBases.delete(surface)
     }
 
     /** Set one inline property and remember it for {@link clearZoneProperties}. */
@@ -402,14 +446,22 @@ module.exports = function (deps) {
         if (zone.flat === true) {
           paintFlatPicture(surface, config, color, spread)
         } else {
-          const theLayer = String(++layerSerial)
-          surface.setAttribute('data-dct-layer', theLayer)
+          surface.setAttribute('data-dct-layer', '')
           zoneAttributes.push({ element: surface, name: 'data-dct-layer' })
-          addLayerRule(theLayer, config, spread)
+          // The `::before` rule is static; only this surface's custom properties change, so
+          // replacing a panel never invalidates the stylesheet or the other zones' layers.
+          setZoneProperty(surface, '--dct-bg-image', `url("${BACKGROUND_URL(config.name)}")`)
+          setZoneProperty(surface, '--dct-bg-size', config.size)
+          setZoneProperty(surface, '--dct-bg-position', config.position)
+          setZoneProperty(surface, '--dct-bg-opacity', String(Math.round(config.opacity * 1000) / 1000))
+          if (config.blur > 0) setZoneProperty(surface, '--dct-bg-filter', `blur(${config.blur}px)`)
+          if (spread) {
+            surface.setAttribute('data-dct-attachment', 'fixed')
+            zoneAttributes.push({ element: surface, name: 'data-dct-attachment' })
+          }
         }
       }
       paintedPictures.set(surface, picture)
-      addZoneChrome(zone)
       paintedOwners.set(surface, zone.id)
       paintedAnchors.set(surface, anchor)
       paintedSurfaces.push(surface)
@@ -439,21 +491,34 @@ module.exports = function (deps) {
     }
 
     /**
-     * Paint every configured zone.
+     * Whether a zone wants a picture in this settings object.
      *
-     * `global` paints the other zones as well, because the shell's columns cover
-     * the frame completely and only their own surfaces are visible. A zone with
-     * its own image is painted after the global one, so it wins.
-     * @param settings - Per-zone settings from {@link readSavedBackgrounds}.
-     * @returns Whether the shell's zone elements were found.
+     * A zone with its own picture always wants one; a non-flat zone with no picture of its
+     * own takes the whole-window picture, while a flat zone relies on the surface behind it
+     * instead of painting the spread itself.
      */
-    function applyBackgrounds(settings) {
-      clearZoneProperties()
-      const targets = new Map()
-      for (const zone of ZONES) {
-        const element = document.querySelector(zone.selector)
-        if (element !== null) targets.set(zone.id, element)
-      }
+    function zoneWantsPicture(zone, settings) {
+      if (settings[zone.id].name !== '') return true
+      return zone.id !== 'global' && zone.flat !== true && settings.global.name !== ''
+    }
+
+    /** Whether any zone in these settings asks for a picture. */
+    function settingsHavePictures(settings) {
+      return ZONES.some((zone) => settings[zone.id].name !== '')
+    }
+
+    /**
+     * Plan the zone paints in order.
+     *
+     * `global` paints the other zones as well, because the shell's columns cover the frame
+     * completely and only their own surfaces are visible. A zone with its own image is
+     * painted after the global one, so it wins.
+     * @param settings - Per-zone settings from {@link readSavedBackgrounds}.
+     * @param targets - The zone anchors found in the document.
+     * @returns Paint plans, in the order they have to be applied.
+     */
+    function plannedPaints(settings, targets) {
+      const plans = []
       const ordered = ZONES.filter((zone) => zone.id !== 'global')
       if (settings.global.name !== '') {
         const others = ordered.map((zone) => targets.get(zone.id))
@@ -474,13 +539,42 @@ module.exports = function (deps) {
           // The global entry supplies the picture, its alpha and its blur; how opaque
           // the panel fill stays is a property of the zone itself, so it is taken from
           // that zone's own entry even when the picture comes from the global one.
-          paintZone(zone, anchor, { ...settings.global, panelOpacity: settings[zone.id].panelOpacity, zone: zone.id }, true)
+          plans.push({
+            zone,
+            anchor,
+            config: { ...settings.global, panelOpacity: settings[zone.id].panelOpacity, zone: zone.id },
+            spread: true,
+          })
         }
       }
       for (const zone of ordered) {
         const anchor = targets.get(zone.id)
         if (anchor === undefined || settings[zone.id].name === '') continue
-        paintZone(zone, anchor, { ...settings[zone.id], zone: zone.id }, false)
+        plans.push({ zone, anchor, config: { ...settings[zone.id], zone: zone.id }, spread: false })
+      }
+      return plans
+    }
+
+    /**
+     * Paint every configured zone.
+     *
+     * This is the full pass: it clears everything the previous application wrote and rebuilds
+     * the sheet, which is what a settings or theme change needs so the palette and fills are
+     * rebuilt from scratch. The observer uses {@link reconcileBackgrounds} instead, so a shell
+     * rebuild does not strip the zones that were never replaced.
+     * @param settings - Per-zone settings from {@link readSavedBackgrounds}.
+     * @returns Whether the shell's zone elements were found.
+     */
+    function applyBackgrounds(settings) {
+      clearZoneProperties()
+      lastSettingsKey = JSON.stringify(settings)
+      const targets = new Map()
+      for (const zone of ZONES) {
+        const element = document.querySelector(zone.selector)
+        if (element !== null) targets.set(zone.id, element)
+      }
+      for (const plan of plannedPaints(settings, targets)) {
+        paintZone(plan.zone, plan.anchor, plan.config, plan.spread)
       }
       // Only a zone the user actually configured can be reported missing; a warn
       // on every repaint would fire for everyone who never sets a background.
@@ -489,8 +583,79 @@ module.exports = function (deps) {
           ctx.logger.warn('dsh-custom-theme: zone %s has an image but matched no element (%s)', zone.id, zone.selector)
         }
       }
+      lostZones = new Set(ZONES
+        .filter((zone) => zoneWantsPicture(zone, settings) && !targets.has(zone.id))
+        .map((zone) => zone.id))
       flushLayerRules()
-      if (paintedSurfaces.length > 0) watchPaintedZones()
+      if (settingsHavePictures(settings)) watchPaintedZones()
+      else unwatchPaintedZones()
+      return targets.size > 0
+    }
+
+    /**
+     * Repaint only the zones the shell replaced, keeping every untouched zone on its layer.
+     *
+     * A full pass clears every zone's properties and rewrites the layer sheet, which makes the
+     * whole window blink while the pictures are rasterised again. A shell rebuild — sending a
+     * message, switching sessions — usually replaces one zone's surface and leaves the rest
+     * alone. Keeping matching surfaces means only the replaced one is unpainted and painted,
+     * and because the layer sheet is not rewritten the other zones are not invalidated.
+     *
+     * If the settings changed between passes this falls back to a full pass, so the observer
+     * still picks up a background or theme change made while it was running.
+     * @param settings - Per-zone settings from {@link readSavedBackgrounds}.
+     * @returns Whether the shell's zone elements were found.
+     */
+    function reconcileBackgrounds(settings) {
+      if (lastSettingsKey !== JSON.stringify(settings)) return applyBackgrounds(settings)
+      const targets = new Map()
+      for (const zone of ZONES) {
+        const element = document.querySelector(zone.selector)
+        if (element !== null) targets.set(zone.id, element)
+      }
+      if (targets.size === 0) return applyBackgrounds(settings)
+      const plans = plannedPaints(settings, targets)
+      const wantedZones = new Set(plans.map((plan) => plan.zone.id))
+      const existingByOwner = new Map()
+      for (const surface of paintedSurfaces) {
+        const owner = paintedOwners.get(surface)
+        if (owner === undefined) continue
+        if (!existingByOwner.has(owner)) existingByOwner.set(owner, [])
+        existingByOwner.get(owner).push(surface)
+      }
+      const keepSurfaces = new Set()
+      const pendingPlans = []
+      for (const plan of plans) {
+        const existing = existingByOwner.get(plan.zone.id) ?? []
+        const reusable = existing.length === 1
+          && existing[0].isConnected
+          && paintedAnchors.get(existing[0]) === plan.anchor
+          && paintedOwners.get(existing[0]) === plan.zone.id
+        // A connected surface can still stop being the visible one when the shell mounts an
+        // opaque panel over it; only a fresh surface resolution proves it is still the right
+        // element, and that is the one case the identity check has to read layout for.
+        if (reusable && surfaceOf(plan.anchor) === existing[0]) {
+          keepSurfaces.add(existing[0])
+          continue
+        }
+        pendingPlans.push(plan)
+      }
+      const pendingZones = new Set(pendingPlans.map((plan) => plan.zone.id))
+      const staleSurfaces = []
+      for (const surface of paintedSurfaces) {
+        if (keepSurfaces.has(surface)) continue
+        const owner = paintedOwners.get(surface)
+        if (owner === undefined || pendingZones.has(owner) || !wantedZones.has(owner)) {
+          staleSurfaces.push(surface)
+        }
+      }
+      for (const surface of staleSurfaces) unpaintSurface(surface)
+      for (const plan of pendingPlans) paintZone(plan.zone, plan.anchor, plan.config, plan.spread)
+      lostZones = new Set(ZONES
+        .filter((zone) => zoneWantsPicture(zone, settings) && !targets.has(zone.id))
+        .map((zone) => zone.id))
+      flushLayerRules()
+      if (settingsHavePictures(settings)) watchPaintedZones()
       else unwatchPaintedZones()
       return targets.size > 0
     }
@@ -502,13 +667,16 @@ module.exports = function (deps) {
      * for the zone elements instead of dropping the settings silently.
      * @param settings - Per-zone settings.
      * @param attempt - Retry counter; the wait gives up after roughly five seconds.
+     * @param incremental - True when the repaint was triggered by a shell rebuild and untouched
+     * zones should keep their layers; settings and theme changes always take the full pass.
      */
-    function applyBackgroundsWhenReady(settings, attempt = 0) {
-      if (applyBackgrounds(settings)) return
+    function applyBackgroundsWhenReady(settings, attempt = 0, incremental = false) {
+      const applied = incremental ? reconcileBackgrounds(settings) : applyBackgrounds(settings)
+      if (applied) return
       if (attempt >= 20) return
       zoneTimer = window.setTimeout(() => {
         zoneTimer = null
-        applyBackgroundsWhenReady(settings, attempt + 1)
+        applyBackgroundsWhenReady(settings, attempt + 1, incremental)
       }, 250)
     }
 
@@ -529,6 +697,11 @@ module.exports = function (deps) {
      * unpainted, until the timer fired. The check is now one identity test per painted
      * surface, which is cheap enough to run on every mutation.
      *
+     * The repaint is incremental: a rebuilt conversation panel is replaced, while the
+     * sidebar, dock and frame keep their layers and the shared sheet is not rewritten. A full
+     * pass here would strip every zone and re-rasterise every picture, which is what made the
+     * whole window blink on send and on session switch.
+     *
      * Only the child list is watched. The pass writes attributes and a stylesheet, never
      * nodes, so its own work cannot reach this and there is no repaint loop to guard
      * against; an attribute change could not detach a surface anyway.
@@ -536,15 +709,17 @@ module.exports = function (deps) {
     function watchPaintedZones() {
       if (zoneObserver !== null || typeof window.MutationObserver === 'undefined') return
       zoneObserver = new window.MutationObserver((records) => {
-        // Nothing to do unless the shell actually took a painted element away, or put one
-        // where a painted picture now sits behind it: a running turn adds nodes to the
-        // transcript steadily, and the second test is what keeps that free.
+        // Nothing to do unless the shell actually took a painted element away, put one
+        // where a painted picture now sits behind it, or restored a zone whose anchor was
+        // missing from the last pass: a running turn adds nodes to the transcript steadily,
+        // and those tests are what keep that free.
         if (!paintedSurfaces.some((element) => !element.isConnected)
-          && !mountedOverAPicture(records)) return
+          && !mountedOverAPicture(records)
+          && !addedNodeRestoresLostZone(records)) return
         // Read fresh rather than reused from the pass that painted last: a repaint is
         // triggered by the shell rebuilding, not by a settings change, so it belongs to no
         // one pass, and the store is where the current settings live between them.
-        applyBackgroundsWhenReady(readSavedBackgrounds())
+        applyBackgroundsWhenReady(readSavedBackgrounds(), 0, true)
       })
       zoneObserver.observe(document.body, { childList: true, subtree: true })
     }
@@ -555,6 +730,71 @@ module.exports = function (deps) {
         zoneObserver.disconnect()
         zoneObserver = null
       }
+    }
+
+    /**
+     * Whether a zone's anchor was missing from the last pass and a new node restores it.
+     *
+     * The conversation column can be replaced as a whole: the old anchor — and the surface
+     * painted inside it — is removed, and a new anchor arrives in a later commit. At the pass
+     * in between there is no column to paint, so the zone is recorded in {@link lostZones} and
+     * the observer is kept alive even though nothing is painted. This is what turns that new
+     * anchor back into a painted zone without waiting for the next settings change.
+     * @param records - The mutation records the observer was handed.
+     * @returns True when one of the missing zones' anchors arrived.
+     */
+    function addedNodeRestoresLostZone(records) {
+      if (lostZones.size === 0) return false
+      const selectors = ZONES.filter((zone) => lostZones.has(zone.id)).map((zone) => zone.selector)
+      for (const record of records) {
+        if (record === null || record === undefined) continue
+        for (const node of record.addedNodes ?? []) {
+          if (node === null || node === undefined || node.nodeType !== 1) continue
+          for (const selector of selectors) {
+            if (typeof node.matches === 'function' && node.matches(selector)) return true
+            if (typeof node.querySelector === 'function' && node.querySelector(selector) !== null) return true
+          }
+        }
+      }
+      return false
+    }
+
+    /**
+     * Whether a newly added subtree can become a zone anchor's visible surface.
+     *
+     * The shell mounts a zone's surface on its own schedule, and a pass can land in the gap:
+     * the conversation column is rendered a commit before the panel that fills it, so a pass
+     * in between resolves the zone to the column itself and paints the picture there. When the
+     * panel arrives it covers the picture. The identity test in {@link watchPaintedZones}
+     * cannot see that — nothing the pass painted left the document — so this looks for the one
+     * shape that changes where the picture should be: an opaque box covering the anchor.
+     *
+     * Only the added subtree is measured, and only after a zone was painted at its anchor.
+     * Ordinary additions inside such a zone — a send button turning into a stop button, a span
+     * streaming into the composer — are tiny or transparent and return false without touching
+     * the rest of the zone.
+     * @param anchor - The zone's outer element.
+     * @param root - The added element to examine.
+     * @returns True when an opaque covering element exists in the added subtree.
+     */
+    function hasOpaqueSurfaceUnder(anchor, root) {
+      const anchorRect = anchor.getBoundingClientRect()
+      const covers = (rect) => rect.width >= anchorRect.width - 1 && rect.height >= anchorRect.height - 1
+        && rect.left <= anchorRect.left + 1 && rect.top <= anchorRect.top + 1
+        && rect.right >= anchorRect.right - 1 && rect.bottom >= anchorRect.bottom - 1
+      let budget = 20000
+      const visit = (element) => {
+        if (budget-- <= 0) return false
+        if (covers(element.getBoundingClientRect())) {
+          const color = parseColor(getComputedStyle(element).backgroundColor)
+          if (color !== null && color.a > 0) return true
+        }
+        for (const child of element.children) {
+          if (visit(child)) return true
+        }
+        return false
+      }
+      return visit(root)
     }
 
     /**
@@ -574,6 +814,13 @@ module.exports = function (deps) {
      * streaming into a painted conversation is the common one — and they cannot change where
      * the picture is, so they stay off the repaint path.
      *
+     * A zone painted at its anchor — the composer seat, whose InputBar card does not cover the
+     * seat — is different again. There the ordinary contents of the zone arrive above the
+     * picture, but only a new opaque covering box changes where the picture belongs. Treating
+     * every arrival as such a change made every send and every button swap repaint the whole
+     * window; {@link hasOpaqueSurfaceUnder} keeps those out while still catching a panel
+     * mounted over an anchor-painted column.
+     *
      * The whole-window entry is exempt: its anchor is the app frame, which holds every later
      * node in the window, so testing it would repaint the app on every reply.
      * @param records - The mutation records the observer was handed.
@@ -588,11 +835,14 @@ module.exports = function (deps) {
             if (paintedOwners.get(surface) === 'global') continue
             const anchor = paintedAnchors.get(surface)
             if (anchor === undefined || !anchor.contains(node)) continue
-            // The picture is on the surface, so the shell's own content inside it is not
-            // behind the picture and owes nothing. On a zone painted at its anchor the two
-            // are the same element, and then any arrival inside the zone is above it.
-            if (surface !== anchor && surface.contains(node)) continue
-            return true
+            // The picture is on a deeper surface, so the shell's own content inside it is not
+            // behind the picture and owes nothing. Content that arrives in the zone but
+            // outside that surface, though, can cover it.
+            if (surface !== anchor) {
+              if (surface.contains(node)) continue
+              return true
+            }
+            if (hasOpaqueSurfaceUnder(anchor, node)) return true
           }
         }
       }
