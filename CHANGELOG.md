@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- 修复发送消息与切换会话时整窗背景重绘导致的壁纸闪烁：保留未变化区域的画布，仅重绘被替换的面板；输入区内普通节点增删不再触发重绘，流式消息也不会重绘背景。
+- 修复会话输入区与底部壁纸的遮罩问题：恢复 active 会话中输入区绝对贴底、滚动区底部留白，背景图层不再被输入区遮住；绘制阶段不再给 `data-composer-seat` 写入内联 `position`。
+- 修复插件市场区域的背景适配：搜索框透明，市场吸顶栏使用与主题头部一致的磨砂玻璃；插件市场「已安装 / 插件市场」与「发现 / 主题」之间滚动时不再露出背后内容。
+- 修复 `ZONE_CHROME` 多声明规则只有最后一条带 `!important` 的问题，改为逐条声明加 `!important`。
+- 修复主题切换时先清空旧主题再取新 CSS 的闪烁与失败丢主题：新样式表取回并解析成功后才原子替换；启动时读取已保存主题失败不再清空选择；切换主题带图时不再先用旧壁纸重绘一次。
+- 修复窗口背景图误画到插件管理页 `_pageHead` 的问题：windowbar 只匹配带 `_titleRow` 的会话标题栏；输入区布局规则不再覆盖原生 composer overlay，并给 overlay 输入区补回滚动条偏移。
+- 修复透明面板取色只识别 `rgb()`/`rgba()` 的问题：支持 `color(srgb …)` 等计算色，取不到可解析底色时不再硬回退为黑色。
+- 修复 `/themes`、`/backgrounds` 返回宿主绝对目录路径的问题；所有响应补 `x-content-type-options: nosniff`。
+
+### Changed
+
+- 主题种子版本升到 4：已有安装会补写更新后的 26 套主题 CSS，不覆盖用户修改过的主题文件。
+- 插件市场吸顶栏不再使用固定的不透明底色，统一透明叠加 60% 主题底色与模糊。
+
+### Tests
+
+- 新增背景绘制增量更新、插件市场磨砂玻璃、逐声明 `!important`、内置背景种子（只补缺失、不覆盖已有文件）等回归测试。
+- 新增 theme 加载失败保留选择、`color(srgb …)` 解析的回归测试；修复 4 个主题测试与 8 个 host 测试的既有失败，完整单测 241/241 通过。
+
 ## [0.9.0-rooftop.1] - 2026-11-17
 
 First release of the personal fork rebased onto upstream 0.9.0.

@@ -114,7 +114,8 @@ export async function handleRoute(req, res, paths) {
   }
   if (rest === 'themes') {
     const themes = (await scanThemes(paths.themes)).map((id) => ({ id, bundled: isBundledThemeId(id) }))
-    send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ themes, dir: paths.themes }))
+    // No `dir`: the host's absolute profile path is not the page's business.
+    send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ themes }))
     return
   }
   if (rest === 'backgrounds') {

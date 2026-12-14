@@ -1,6 +1,7 @@
 // Pure theme-directory model coverage.
 
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
@@ -62,6 +63,19 @@ test('orders bundled ids first, then the rest alphabetically, de-duplicated', ()
 test('reports bundled membership from the one id list', () => {
   for (const id of BUNDLED_THEME_IDS) assert.ok(isBundledThemeId(id), id)
   assert.equal(isBundledThemeId('my-theme'), false)
+})
+
+test('bundled header glass covers the full sticky header without a fading mask', async () => {
+  for (const id of BUNDLED_THEME_IDS) {
+    const css = await readFile(new URL(`../themes/${id}.css`, import.meta.url), 'utf8')
+    const block = css.match(/\/\* <DSH-HEADER-GLASS>[\s\S]*?<\/DSH-HEADER-GLASS>/u)?.[0] ?? ''
+    assert.match(block, /\[class\*="_pageBar"\]\[data-natural\]::before/u, id)
+    assert.match(block, /backdrop-filter: blur\(/u, id)
+    // A vertical mask fades the glass before the sticky header ends, letting
+    // scrolled market content show through the top tabs; the page bar's paint
+    // height is authoritative and must be covered end to end.
+    assert.doesNotMatch(block, /mask-image/u, id)
+  }
 })
 
 test('accepts image names and rejects anything that could escape the directory', () => {

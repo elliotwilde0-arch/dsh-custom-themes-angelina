@@ -362,18 +362,24 @@ export const documentStub = {
     // background-jobs list is one. It is transparent and has no opaque covering child, so the
     // paint pass resolves the zone to the header itself, which is exactly where the stacking
     // context that broke those popovers used to land.
-    if (selector === 'header') {
-      if (!zoneAnchors.has(selector)) {
+    // The conversation's header is the window bar's own anchor. It is the one real
+    // `<header>` that holds the session title row; the plugin manager's page header is
+    // another `<header>` in the same document, and must never be painted as the window bar.
+    if (selector === 'header' || selector === 'header:has([class*="_titleRow"])') {
+      if (!zoneAnchors.has('header')) {
         const column = documentStub.querySelector('[class*="_centerCol"]')
         const panel = zoneSurfaces.get('[class*="_centerCol"]') ?? column
         const header = createElement('header')
         header.setAttribute('data-window-drag', '')
+        const titleRow = createElement('div')
+        titleRow.setAttribute('class', 'test_titleRow')
+        header.append(titleRow)
         // The strip the session's title, tabs and header actions sit in, across the column.
         header.rect = { left: 300, top: 32, right: 1600, bottom: 72, width: 1300, height: 40 }
         panel.append(header)
-        zoneAnchors.set(selector, header)
+        zoneAnchors.set('header', header)
       }
-      return zoneAnchors.get(selector)
+      return zoneAnchors.get('header')
     }
     if (selector.includes('_frame') || selector.includes('_sidebarCol') || selector.includes('header') || selector.includes('_centerCol')) {
       if (!zoneAnchors.has(selector)) {

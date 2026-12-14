@@ -20,6 +20,7 @@ export function send(res, status, contentType, body = '') {
   res.writeHead(status, {
     'content-type': contentType,
     'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
     'content-length': payload.length,
   })
   res.end(payload)

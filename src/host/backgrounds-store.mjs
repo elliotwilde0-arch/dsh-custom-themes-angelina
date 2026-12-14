@@ -65,13 +65,12 @@ export async function readBackground(directory, name) {
 /**
  * The background listing the read route and an upload both answer with.
  * @param directory - Background directory.
- * @returns `{ backgrounds, dir }`, one served url per image.
+ * @returns `{ backgrounds }`, one served url per image; the absolute directory stays host-side.
  */
 export async function backgroundListing(directory) {
   const names = await scanBackgrounds(directory)
   return {
     backgrounds: names.map((name) => ({ name, url: backgroundUrl(name) })),
-    dir: directory,
   }
 }
 

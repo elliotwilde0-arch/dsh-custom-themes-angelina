@@ -147,25 +147,40 @@ function ThemeRow(props) {
 
   const onSelect = React.useCallback(async (event) => {
     const id = event.target.value
+    const previous = selected
     setSelected(id)
     setStatus('loading')
     try {
       const applied = await applyTheme(id)
-      if (applied) writeSaved(id)
-      // The theme names the wallpaper it brings, and a zone that follows the
-      // theme takes it. Painting is left to the store effect below, which fires
-      // on the change this makes — and does nothing when the name is the same.
-      if (applied && id !== '') {
-        setBackgrounds((current) => applyThemePicture(current, pictureForTheme(id, deps.themePicture(), images)))
+      if (!applied) {
+        // A failed or superseded switch leaves the previous theme painted; put the
+        // select back so it does not claim a theme the window never received.
+        setSelected(previous)
+        setStatus('failed')
+        return
       }
-      // A panel fill is built from the live surface colour, so the zones have to
-      // be repainted whenever the palette under them changes.
+      writeSaved(id)
+      // The theme names the wallpaper it brings, and a zone that follows the
+      // theme takes it. When that changes the picture, the store effect below
+      // paints the new settings exactly once — calling apply here with the old
+      // settings would paint the old picture and then the new one.
+      if (id !== '') {
+        const next = applyThemePicture(backgrounds, pictureForTheme(id, deps.themePicture(), images))
+        if (next !== backgrounds) {
+          setBackgrounds(next)
+          setStatus('idle')
+          return
+        }
+      }
+      // No picture change, but the palette may have: a panel fill is built from
+      // the live surface colour, so repaint the zones once under the new palette.
       applyBackgroundsWhenReady(backgrounds)
-      setStatus(applied ? 'idle' : 'failed')
+      setStatus('idle')
     } catch (error) {
+      setSelected(previous)
       setStatus(error.name === 'AbortError' ? 'idle' : 'failed')
     }
-  }, [backgrounds, images])
+  }, [backgrounds, images, selected])
 
   /** Patch one field of the selected zone. The store and the picture follow below. */
   const updateZone = React.useCallback((patch) => {

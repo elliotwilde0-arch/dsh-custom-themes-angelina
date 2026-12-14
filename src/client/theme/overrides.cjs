@@ -339,16 +339,21 @@ ctx.on('theme/change', syncSelection)
  */
 async function applyTheme(id) {
   const seq = ++applySeq
-  releaseOverrides()
-  appliedScheme = null
-  declaredPicture = ''
-  style.textContent = ''
-  if (id === '') return true
+  // Clearing is immediate: there is nothing to fetch and the user asked for the
+  // built-in palette now. A themed switch below keeps the old theme painted until
+  // the new stylesheet actually arrives, so a slow or failed fetch never leaves the
+  // window half-painted or blank.
+  if (id === '') {
+    releaseOverrides()
+    appliedScheme = null
+    declaredPicture = ''
+    style.textContent = ''
+    return true
+  }
   const response = await fetch(CSS_URL(id), { signal, cache: 'no-store' })
   if (!response.ok) return false
   const css = await response.text()
   if (seq !== applySeq) return false
-  declaredPicture = (css.match(PICTURE_DECLARATION) ?? [])[1] ?? ''
   const { light, dark } = parseTokenDeclarations(css)
   // A token declared in one palette only still has to reach both, or it would
   // be undefined in the other — the API takes a pair for every token.
@@ -376,6 +381,10 @@ async function applyTheme(id) {
       }
     }
   }
+  // Commit only once the stylesheet has parsed: release the previous override layer
+  // and install the new one in the same turn, so no frame paints a half-switched window.
+  releaseOverrides()
+  appliedScheme = null
   releaseOverrides = ctx.theme.overrideTokens(THEME_ID_PREFIX, modes)
   // A theme with a dark set of its own adapts, and the appearance preference
   // keeps deciding which set applies. A theme stating one palette states one
@@ -391,6 +400,7 @@ async function applyTheme(id) {
       appliedScheme = scheme
     }
   }
+  declaredPicture = (css.match(PICTURE_DECLARATION) ?? [])[1] ?? ''
   style.textContent = extractNonTokenRules(css)
   return true
 }

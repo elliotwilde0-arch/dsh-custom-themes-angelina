@@ -182,7 +182,13 @@ module.exports = function (deps) {
       if (chrome === undefined) return
       for (const entry of chrome) {
         const scope = entry.selector === '' ? zone.selector : `${zone.selector} ${entry.selector}`
-        rules.push(`${scope} { ${entry.declarations} !important; }`)
+        const declarations = entry.declarations
+          .split(';')
+          .map((declaration) => declaration.trim())
+          .filter((declaration) => declaration !== '')
+          .map((declaration) => declaration.replace(/\s*!important\s*$/i, '') + ' !important')
+          .join('; ')
+        rules.push(`${scope} { ${declarations}; }`)
       }
     }
 
@@ -316,16 +322,31 @@ module.exports = function (deps) {
       for (let node = surface; node !== null; node = node.parentElement) {
         const color = getComputedStyle(node).backgroundColor
         if (color === '' || color === 'transparent' || color === 'rgba(0, 0, 0, 0)') continue
+        const parsed = parseColor(color)
         // A translucent colour is skipped rather than used: it is either the shell's
         // own panel fill or this plugin's own override from an earlier paint, and
-        // neither is a stable basis for a fill. `rgb(...)` is opaque by definition.
-        if (color.startsWith('rgb(') || color.endsWith(', 1)')) {
+        // neither is a stable basis for a fill. Only a fully opaque parsed colour
+        // (rgb(), color(srgb ...), …) is a basis; keep the first other colour as a
+        // fallback rather than guessing that it is opaque.
+        if (parsed !== null && parsed.a >= 1) {
           zoneBases.set(surface, color)
           return color
         }
         if (fallback === null) fallback = color
       }
-      const basis = fallback ?? 'rgb(0, 0, 0)'
+      // The shell's base-surface token is the colour a transparent panel sits on. Prefer
+      // it over black when no ancestor could be parsed; an unparseable token still beats
+      // a hard-coded black, because paintZone skips the fill when the basis cannot parse.
+      const root = document.documentElement
+      const rootStyle = root == null ? null : getComputedStyle(root)
+      const token = typeof rootStyle?.getPropertyValue === 'function'
+        ? rootStyle.getPropertyValue('--dsw-alias-bg-base').trim()
+        : ''
+      if (token !== '' && parseColor(token) !== null) {
+        zoneBases.set(surface, token)
+        return token
+      }
+      const basis = fallback ?? (token !== '' ? token : null)
       zoneBases.set(surface, basis)
       return basis
     }
@@ -376,7 +397,7 @@ module.exports = function (deps) {
     function paintZone(zone, anchor, config, spread) {
       const surface = surfaceOf(anchor)
       const basis = tintBasis(surface)
-      const color = parseColor(basis)
+      const color = basis === null ? null : parseColor(basis)
       // A zone nested inside another painted zone — the composer seat sits inside the
       // conversation column — must not stack a second fill on the outer one: two 91%
       // fills composite to 99%, which reads as an opaque black block over the picture,
@@ -393,7 +414,7 @@ module.exports = function (deps) {
       // The panel fill sits under the picture, so its own alpha is what decides how
       // much of the app backdrop shows through. Only an incomplete fill is written:
       // leaving the shell's own colour alone at 100% keeps whatever alpha it had.
-      if (config.panelOpacity < 100) {
+      if (config.panelOpacity < 100 && color !== null) {
         const target = config.panelOpacity / 100
         const outer = enclosing.length === 0
           ? 0
@@ -431,8 +452,10 @@ module.exports = function (deps) {
       // The colour the fill was built from, recorded so tooling and tests can read the
       // basis. `basis` was captured before the fill above overrode the element's own
       // computed colour, so what is recorded is the surface's real colour.
-      surface.setAttribute('data-dct-tint', basis)
-      zoneAttributes.push({ element: surface, name: 'data-dct-tint' })
+      if (basis !== null) {
+        surface.setAttribute('data-dct-tint', basis)
+        zoneAttributes.push({ element: surface, name: 'data-dct-tint' })
+      }
       surface.setAttribute('data-dct-zone', config.zone)
       zoneAttributes.push({ element: surface, name: 'data-dct-zone' })
       // A nested zone only skips its own layer when the picture behind it is the very same

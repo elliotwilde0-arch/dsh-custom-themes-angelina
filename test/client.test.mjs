@@ -20,7 +20,8 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { CHAT, boot, createElement, createLocale, definition, fakeRequire, storage, zoneSurface } from "./harness.mjs"
+import { CHAT, THEME_SELECTED_KEY, boot, createElement, createLocale, definition, fakeRequire, storage, zoneSurface } from "./harness.mjs"
+import { parseColor } from "../src/client/shared/color.cjs"
 
 /** The browser half's own source: asserted on where a live window cannot reach. */
 const CLIENT_SOURCE = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8")
@@ -512,21 +513,25 @@ test('a painted zone takes the shell’s own rules and fades out of the picture'
   // The shell's sticky composer seat paints a solid gradient over the picture. Pin the seat
   // below the transcript and reserve its height with a scroll-body margin instead, so the
   // bottom strip shows the picture itself and no message scrolls behind the input.
-  assert.ok(conversationCss.includes('[class*="_composerSeat"] { background: none; background-image: none !important; }'),
+  assert.ok(conversationCss.includes('[class*="_composerSeat"] { background: none !important; background-image: none !important; }'),
     `the composer fade was left over the picture: ${conversationCss}`)
-  assert.ok(conversationCss.includes('[class*="_composerSeat"] { position: absolute; bottom: 0; left: 0; right: 0; background: none; background-image: none !important; }'),
+  assert.ok(conversationCss.includes('[class*="_composerSeat"] { position: absolute !important; bottom: 0 !important; left: 0 !important; right: 0 !important; background: none !important; background-image: none !important; }'),
     `the active composer was not pinned to the conversation floor: ${conversationCss}`)
-  assert.ok(conversationCss.includes('[class*="_scrollBody"] { position: static; margin-bottom: var(--dsh-composer-height, 140px) !important; }'),
+  assert.ok(conversationCss.includes('[class*="_centerCol"] :is([data-phase=active], [data-content-phase=active]) [class*="_scrollBody"]:not(:has([data-conversation-composer-overlay])) { position: static !important; margin-bottom: var(--dsh-composer-height, 140px) !important; }'),
     `the scroll container was not cleared of the composer: ${conversationCss}`)
-  assert.ok(conversationCss.includes('[data-dsh-market-root] { --dshm-sticky-bg: transparent; --dshm-stuck-bg: transparent !important; }'),
+  assert.ok(conversationCss.includes('[class*="_centerCol"] :is([data-phase=active], [data-content-phase=active]) [class*="_scrollBody"]:has([data-conversation-composer-overlay]) > [class*="_composerSeat"] { right: var(--dsh-scrollbar-width, 0px) !important; }'),
+    `the composer overlay lost its native scrollbar offset: ${conversationCss}`)
+  assert.ok(conversationCss.includes('[data-dsh-market-root] { --dshm-sticky-bg: color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent) !important; --dshm-stuck-bg: color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent) !important; }'),
     `the market plugin's sticky header kept its mask over the picture: ${conversationCss}`)
-  assert.ok(conversationCss.includes('[data-discover-toolbar] > [class*="_search"] { background: transparent; background-image: none !important; }'),
+  assert.ok(conversationCss.includes('[data-discover-toolbar] > [class*="_search"] { background: transparent !important; background-image: none !important; }'),
     `the plugin market search field kept its opaque background over the picture: ${conversationCss}`)
-  assert.ok(conversationCss.includes('[data-dsh-market-root] [class*="_searchInput"] { background: transparent; background-image: none !important; }'),
+  assert.ok(conversationCss.includes('[data-dsh-market-root] [class*="_searchInput"] { background: transparent !important; background-image: none !important; }'),
     `the market plugin's search field kept its opaque background over the picture: ${conversationCss}`)
-  assert.ok(conversationCss.includes('[data-dsh-market-root] [class*="_stickyHead"] { -webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25) !important; }'),
+  assert.ok(conversationCss.includes('[data-dsh-market-root] [class*="_stickyHead"] { -webkit-backdrop-filter: blur(18px) saturate(1.12) !important; backdrop-filter: blur(18px) saturate(1.12) !important; }'),
     `the market plugin's sticky header did not frost the picture behind it: ${conversationCss}`)
-  assert.ok(conversationCss.includes('[data-dsh-market-root] [data-dshm-stuck="true"] { -webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25) !important; }'),
+  assert.ok(conversationCss.includes('[data-dsh-market-root] [class*="_stickyHead"]::before { -webkit-backdrop-filter: blur(18px) saturate(1.12) !important; backdrop-filter: blur(18px) saturate(1.12) !important; }'),
+    `the standalone market's extended strip did not frost the picture behind it: ${conversationCss}`)
+  assert.ok(conversationCss.includes('[data-dsh-market-root] [data-dshm-stuck="true"] { -webkit-backdrop-filter: blur(18px) saturate(1.12) !important; backdrop-filter: blur(18px) saturate(1.12) !important; }'),
     `a pinned market row did not frost the picture behind it: ${conversationCss}`)
   assert.ok(!conversationCss.includes('_treeBody'), 'the sidebar fade was written for a zone with no picture')
   conversation.dispose()
@@ -536,9 +541,9 @@ test('a painted zone takes the shell’s own rules and fades out of the picture'
   const spreadCss = sheetCss(spread, 'background-layer')
   assert.ok(spreadCss.includes('[class*="_treeBody"] > [class*="_fade"]'), `a spread picture left the workspace list fade: ${spreadCss}`)
   assert.ok(spreadCss.includes('[class*="_header"]:has([class*="_titleRow"])'), `a spread picture left the conversation header's rule: ${spreadCss}`)
-  assert.ok(spreadCss.includes('[class*="_composerSeat"] { background: none; background-image: none !important; }'),
+  assert.ok(spreadCss.includes('[class*="_composerSeat"] { background: none !important; background-image: none !important; }'),
     `a spread picture left the composer fade over the picture: ${spreadCss}`)
-  assert.ok(spreadCss.includes('--dshm-sticky-bg: transparent'), `a spread picture left the market sticky header opaque: ${spreadCss}`)
+  assert.ok(spreadCss.includes('--dshm-sticky-bg: color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent)'), `a spread picture left the market sticky header opaque: ${spreadCss}`)
   assert.ok(spreadCss.includes('[data-discover-toolbar] > [class*="_search"]'), `a spread picture left the plugin market search field opaque: ${spreadCss}`)
   assert.ok(spreadCss.includes('[data-dsh-market-root] [class*="_searchInput"]'), `a spread picture left the market plugin's search field opaque: ${spreadCss}`)
   spread.dispose()
@@ -644,6 +649,11 @@ test('disposing the plugin takes the appearance stylesheet with it', () => {
   assert.equal(booted.appearanceStyle(), null, 'the appearance stylesheet outlived the plugin')
 })
 
+/** Theme stylesheet text without the shared plugin-manager header-glass rule. */
+function withoutHeaderGlass(css) {
+  return css.replace(/\[class\*="_pageBar"\]\[data-natural\]::before \{[^}]*\}\n?/u, '').trim()
+}
+
 test('applying monokai-pro theme synthesizes shiki tokens and strips root token declarations', async () => {
   const booted = boot({ themeId: 'monokai-pro' })
   await booted.waitTheme()
@@ -661,7 +671,8 @@ test('applying monokai-pro theme synthesizes shiki tokens and strips root token 
 
   // Pure token declarations must be stripped from the theme stylesheet to avoid :root pollution
   const css = booted.themeCss()
-  assert.equal(css, '', 'monokai-pro has no non-token rules, so stylesheet text is empty')
+  assert.ok(css.includes('_pageBar'), 'the shared plugin-manager glass rule should survive')
+  assert.equal(withoutHeaderGlass(css), '', 'monokai-pro has no other non-token rules')
   booted.dispose()
   // The override layer is stacked on the shell's own theme runtime rather than registered as a
   // theme, so disposing has to take it off again: one unload must not leave a layer behind for the
@@ -680,7 +691,9 @@ test('applying claude theme carries both palettes and the serif prose stack', as
   assert.match(tokens['--dsw-font-markdown-base'].dark, /var\(--dct-claude-serif\)/u)
   assert.match(tokens['--dct-claude-serif'].light, /Anthropic Serif Web Text/u)
   assert.match(tokens['--dct-claude-serif'].dark, /Georgia/u)
-  assert.equal(booted.themeCss(), '', 'claude has no non-token rules, so stylesheet text is empty')
+  const css = booted.themeCss()
+  assert.ok(css.includes('_pageBar'), 'the shared plugin-manager glass rule should survive')
+  assert.equal(withoutHeaderGlass(css), '', 'claude has no other non-token rules')
   booted.dispose()
 })
 
@@ -697,8 +710,7 @@ test('applying gov theme keeps non-token rules and synthesizes shiki tokens', as
   // Non-token font-family rule is preserved, while custom properties are stripped
   const css = booted.themeCss()
   assert.ok(css.includes('font-family: "Source Han Serif SC"'))
-  assert.ok(!css.includes('--dsw-alias-bg-base'))
-  assert.ok(!css.includes('--dsw-alias-label-primary'))
+  assert.ok(!/--dsw-alias-[a-z0-9-]+:\s/u.test(css), 'custom property declarations are stripped from the rules')
   booted.dispose()
 })
 
@@ -711,7 +723,9 @@ test('applying one-dark dual-palette theme populates both light and dark shiki t
   const tokens = overrides.tokens
   assert.deepEqual(tokens['--shiki-foreground'], { light: '#282c34', dark: '#abb2bf' })
   assert.deepEqual(tokens['--shiki-background'], { light: '#f6f8fb', dark: '#282c34' })
-  assert.equal(booted.themeCss(), '')
+  const css = booted.themeCss()
+  assert.ok(css.includes('_pageBar'), 'the shared plugin-manager glass rule should survive')
+  assert.equal(withoutHeaderGlass(css), '', 'one-dark has no other non-token rules')
   booted.dispose()
 })
 
@@ -745,6 +759,26 @@ test('custom theme preserves explicit shiki tokens and adapts dark non-token sel
   assert.ok(css.includes('body[data-ds-dark-theme] {\n  font-size: 15px;\n}'))
   assert.ok(!css.includes('--dsw-alias-label-primary'))
   booted.dispose()
+})
+
+test('a saved theme that fails to load keeps the selection for the next boot', async () => {
+  const booted = boot({ themeId: 'no-such-theme' })
+  await booted.waitTheme()
+
+  assert.equal(storage.entries.get(THEME_SELECTED_KEY), 'no-such-theme',
+    'a failed fetch cleared the saved selection, losing the user’s choice')
+  assert.equal(booted.themeCss(), '', 'a missing theme left partial rules behind')
+  assert.ok(booted.warnings.some((line) => line.includes('could not be applied')),
+    `the failed theme was not reported as kept: ${JSON.stringify(booted.warnings)}`)
+  booted.dispose()
+})
+
+test('color parsing understands the modern color(srgb …) form computed styles return', () => {
+  assert.deepEqual(parseColor('color(srgb 0.0470588 0.109804 0.243137 / 0.6)'), { r: 12, g: 28, b: 62, a: 0.6 })
+  assert.deepEqual(parseColor('color(srgb 100% 0% 50%)'), { r: 255, g: 0, b: 128, a: 1 })
+  assert.deepEqual(parseColor('rgba(12, 28, 62, 0.4)'), { r: 12, g: 28, b: 62, a: 0.4 })
+  assert.equal(parseColor('oklch(0.5 0.1 200)'), null, 'an unsupported colour form must not be mistaken for opaque')
+  assert.equal(parseColor('color(srgb nope 0 0)'), null)
 })
 
 /**

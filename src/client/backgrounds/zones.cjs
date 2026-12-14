@@ -29,7 +29,10 @@ const ZONES = [
   // the user asked for, and a second copy here would be the one sharp picture in a blurred
   // window. And a picture chosen for the bar alone cannot carry the zone's blur, because a
   // background layer has no filter of its own.
-  { id: 'windowbar', labelKey: 'zoneWindowbar', selector: 'header', flat: true },
+  // The session title row is what tells the conversation's header apart from every other
+  // `<header>` the shell renders — the plugin manager's page header and its overflow header
+  // are not window bars. Matching the title row keeps a bar picture off those pages.
+  { id: 'windowbar', labelKey: 'zoneWindowbar', selector: 'header:has([class*="_titleRow"])', flat: true },
   { id: 'sidebar', labelKey: 'zoneSidebar', selector: '[class*="_sidebarCol"]' },
   { id: 'conversation', labelKey: 'zoneConversation', selector: '[class*="_centerCol"]' },
   { id: 'composer', labelKey: 'zoneComposer', selector: '[data-composer-seat]' },
@@ -78,13 +81,16 @@ const ZONE_CHROME = {
     //
     // The market package also treats its sticky discovery header and category bar as solid
     // masks, falling back to `--dsw-alias-bg-base`; those strips are as visible as the input
-    // field over a picture, so the package's own mask colours are redirected to transparent
-    // as well. The built-in market has no such sticky header.
-    { selector: '[data-dsh-market-root]', declarations: '--dshm-sticky-bg: transparent; --dshm-stuck-bg: transparent' },
-    // A fully transparent sticky header would let cards scroll visibly through it. Frost the
-    // backdrop instead: the picture stays in view without text bleeding through the header.
-    { selector: '[data-dsh-market-root] [class*="_stickyHead"]', declarations: '-webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25)' },
-    { selector: '[data-dsh-market-root] [data-dshm-stuck="true"]', declarations: '-webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25)' },
+    // field over a picture, so the package's mask colours are redirected to the same frosted
+    // tint as the host page bar. That keeps the header and the page bar above it visually
+    // continuous, and the backdrop filter below stops cards from scrolling legibly through.
+    // The saturate matches the host page bar's glass, so the two layers meet without a colour
+    // step at the seam. The `::before` strip covers the 14px the standalone market extends
+    // above its sticky head; it inherits the tint, so it gets the same blur too.
+    { selector: '[data-dsh-market-root]', declarations: '--dshm-sticky-bg: color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent); --dshm-stuck-bg: color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent)' },
+    { selector: '[data-dsh-market-root] [class*="_stickyHead"]', declarations: '-webkit-backdrop-filter: blur(18px) saturate(1.12); backdrop-filter: blur(18px) saturate(1.12)' },
+    { selector: '[data-dsh-market-root] [class*="_stickyHead"]::before', declarations: '-webkit-backdrop-filter: blur(18px) saturate(1.12); backdrop-filter: blur(18px) saturate(1.12)' },
+    { selector: '[data-dsh-market-root] [data-dshm-stuck="true"]', declarations: '-webkit-backdrop-filter: blur(18px) saturate(1.12); backdrop-filter: blur(18px) saturate(1.12)' },
     { selector: '[data-discover-toolbar] > [class*="_search"]', declarations: 'background: transparent; background-image: none' },
     { selector: '[data-dsh-market-root] [class*="_searchInput"]', declarations: 'background: transparent; background-image: none' },
     // Keep the seat's own positioning out of the paint pass: it writes inline `!important`
@@ -94,9 +100,16 @@ const ZONE_CHROME = {
     { selector: ':is([class*="_body"], [class*="_embeddedBody"])', declarations: 'position: relative' },
     { selector: '[class*="_composerSeat"]', declarations: 'background: none; background-image: none' },
     { selector: ':is([data-phase=active], [data-content-phase=active]) [class*="_composerSeat"]', declarations: 'position: absolute; bottom: 0; left: 0; right: 0; background: none; background-image: none' },
-    { selector: ':is([data-phase]:not([data-phase=active]), [data-content-phase]:not([data-content-phase=active])) [class*="_composerSeat"]', declarations: 'position: relative' },
+    // An embedded active conversation sits inside a hero root, so the root alone would
+    // match both this rule and the absolute one above. Exclude any subtree that already
+    // holds an active conversation; only a truly non-active phase keeps the seat in flow.
+    { selector: ':is([data-phase]:not([data-phase=active]), [data-content-phase]:not([data-content-phase=active])):not(:has([data-phase=active], [data-content-phase=active])) [class*="_composerSeat"]', declarations: 'position: relative' },
     { selector: ':is([data-phase=active], [data-content-phase=active]) [class*="_composerSeat"]:has([data-trigger-menu])', declarations: 'z-index: 9' },
-    { selector: ':is([data-phase=active], [data-content-phase=active]) [class*="_scrollBody"]', declarations: 'position: static; margin-bottom: var(--dsh-composer-height, 140px)' },
+    // A composer overlay (the expanded composer view) relies on the scroll body being its
+    // containing block and on the seat keeping the native scrollbar offset. Leave the
+    // native overlay geometry alone there; only the ordinary transcript is offset.
+    { selector: ':is([data-phase=active], [data-content-phase=active]) [class*="_scrollBody"]:has([data-conversation-composer-overlay]) > [class*="_composerSeat"]', declarations: 'right: var(--dsh-scrollbar-width, 0px)' },
+    { selector: ':is([data-phase=active], [data-content-phase=active]) [class*="_scrollBody"]:not(:has([data-conversation-composer-overlay]))', declarations: 'position: static; margin-bottom: var(--dsh-composer-height, 140px)' },
     { selector: '[data-conversation-scroll] [class*="_toBottomSlot"]', declarations: 'bottom: 16px' },
     { selector: '[data-conversation-scroll] [class*="_frame"]:has([class*="_scroller"])', declarations: '--turn-rail-band: var(--dsh-conversation-viewport-height, 100dvh)' },
   ],

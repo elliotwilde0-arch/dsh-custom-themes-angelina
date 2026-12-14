@@ -49,11 +49,11 @@ export const BUNDLED_THEME_IDS = [
  * `themes/*.css` is documented as managed so a customised palette belongs in a
  * copy under its own name.
  *
- * This fork deliberately keeps the generation at 3. A machine that already holds
- * themes then receives only the bundled ids it is missing, so the added palettes
- * arrive without rewriting a file the user has edited.
+ * Generation 4 carries the full-height header glass repair. A machine that
+ * already holds generation 3 therefore receives the corrected bundled
+ * stylesheets once; themes the user added under their own id are never touched.
  */
-export const SEED_VERSION = 3
+export const SEED_VERSION = 4
 
 /** Refuse to serve or read a stylesheet larger than this; a theme is a few KiB. */
 export const MAX_THEME_BYTES = 1024 * 1024

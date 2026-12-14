@@ -9,7 +9,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import * as plugin from '../src/index.mjs'
-import { MAX_BACKGROUND_BYTES } from '../src/themes.mjs'
+import { BUNDLED_THEME_IDS, MAX_BACKGROUND_BYTES } from '../src/themes.mjs'
+import { seedBackgrounds } from '../src/host/backgrounds-store.mjs'
 
 /** Bytes carrying a real PNG signature, so sniffing accepts them. */
 function pngBytes(payload = 'x') {
@@ -158,6 +159,17 @@ async function start({ manager } = {}) {
   }
 }
 
+/**
+ * Clear a temporary background directory after the plugin's startup seed.
+ *
+ * Upload tests assert on the exact contents of the directory, so they start from an empty
+ * one; the bundled images have already been written by the time `start` returns.
+ * @param directory - The temporary backgrounds directory.
+ */
+async function clearBackgrounds(directory) {
+  for (const name of await readdir(directory)) await rm(join(directory, name), { recursive: true, force: true })
+}
+
 test('exports the function-plugin form with no default export', () => {
   assert.equal(plugin.name, 'dsh-custom-theme')
   assert.equal(typeof plugin.apply, 'function')
@@ -170,7 +182,7 @@ test('seeds bundled themes, repairs deletions, and re-syncs on a new generation'
     for (const id of ['gov', 'monokai-pro', 'one-dark', 'claude']) {
       assert.match(await readFile(join(themes, `${id}.css`), 'utf8'), /--dsw-alias-bg-base/u)
     }
-    assert.equal((await readFile(join(themes, '.seed-version'), 'utf8')).trim(), '3')
+    assert.equal((await readFile(join(themes, '.seed-version'), 'utf8')).trim(), '4')
 
     // An edited file survives a later start within the same generation.
     const edited = join(themes, 'gov.css')
@@ -216,14 +228,12 @@ test('lists bundled ids first, then extra ids in alphabet order', async () => {
     assert.equal(response.headers['content-type'], 'application/json; charset=utf-8')
     const payload = JSON.parse(response.body)
     assert.deepEqual(payload.themes, [
-      { id: 'gov', bundled: true },
-      { id: 'monokai-pro', bundled: true },
-      { id: 'one-dark', bundled: true },
-      { id: 'claude', bundled: true },
+      ...BUNDLED_THEME_IDS.map((id) => ({ id, bundled: true })),
       { id: 'alpha', bundled: false },
       { id: 'zeta', bundled: false },
     ])
-    assert.equal(payload.dir, themes)
+    assert.equal('dir' in payload, false, 'the host-side absolute theme directory leaked to the page')
+    assert.equal(response.headers['x-content-type-options'], 'nosniff')
   } finally {
     await cleanup()
   }
@@ -274,9 +284,10 @@ test('a user theme is served with its own text', async () => {
 test('lists background images and serves their bytes', async () => {
   const { backgrounds, route, cleanup } = await start()
   try {
+    await clearBackgrounds(backgrounds)
     const empty = await request(route, '/dsh-custom-theme/backgrounds')
     assert.equal(empty.status, 200)
-    assert.deepEqual(JSON.parse(empty.body.toString('utf8')), { backgrounds: [], dir: backgrounds })
+    assert.deepEqual(JSON.parse(empty.body.toString('utf8')), { backgrounds: [] })
 
     // A one-pixel PNG, so the response can be checked byte for byte.
     const png = Buffer.from(
@@ -298,6 +309,22 @@ test('lists background images and serves their bytes', async () => {
     assert.deepEqual(image.body, png)
   } finally {
     await cleanup()
+  }
+})
+
+test('seeds bundled backgrounds without overwriting a picture already on disk', async () => {
+  const backgrounds = await mkdtemp(join(tmpdir(), 'dsh-custom-backgrounds-'))
+  try {
+    await writeFile(join(backgrounds, 'miku-bg.webp'), 'mine', 'utf8')
+    const seeded = await seedBackgrounds(backgrounds)
+    const names = await readdir(backgrounds)
+    assert.ok(seeded.includes('deepseek-nv-bg.webp'), 'a missing bundled picture was not seeded')
+    assert.ok(!seeded.includes('miku-bg.webp'), 'an existing picture was overwritten by the seed')
+    assert.equal(await readFile(join(backgrounds, 'miku-bg.webp'), 'utf8'), 'mine')
+    assert.ok(names.includes('deepseek-nv-bg.webp'), 'the seeded picture is not in the directory')
+    assert.deepEqual(await seedBackgrounds(backgrounds), [], 'a second seed rewrote files that were already there')
+  } finally {
+    await rm(backgrounds, { recursive: true, force: true })
   }
 })
 
@@ -516,6 +543,7 @@ test('a failed install is reported as a failure, not as a pending restart', asyn
 test('stores an uploaded picture and offers it to every zone', async () => {
   const { backgrounds, route, cleanup } = await start()
   try {
+    await clearBackgrounds(backgrounds)
     const answer = await request(route, '/dsh-custom-theme/backgrounds?name=wallpaper.png', 'POST', pngBytes('one'))
     assert.equal(answer.status, 200)
     const body = JSON.parse(answer.body)
@@ -539,6 +567,7 @@ test('stores an uploaded picture and offers it to every zone', async () => {
 test('re-uploading the same picture reuses its name instead of piling up copies', async () => {
   const { backgrounds, route, cleanup } = await start()
   try {
+    await clearBackgrounds(backgrounds)
     const first = JSON.parse((await request(route, '/dsh-custom-theme/backgrounds?name=sky.png', 'POST', pngBytes('same'))).body)
     const second = JSON.parse((await request(route, '/dsh-custom-theme/backgrounds?name=sky.png', 'POST', pngBytes('same'))).body)
     assert.equal(first.name, 'sky.png')
@@ -552,6 +581,7 @@ test('re-uploading the same picture reuses its name instead of piling up copies'
 test('a different picture with the same name is kept beside the first, never over it', async () => {
   const { backgrounds, route, cleanup } = await start()
   try {
+    await clearBackgrounds(backgrounds)
     const first = JSON.parse((await request(route, '/dsh-custom-theme/backgrounds?name=sky.png', 'POST', pngBytes('first'))).body)
     const second = JSON.parse((await request(route, '/dsh-custom-theme/backgrounds?name=sky.png', 'POST', pngBytes('second'))).body)
     assert.equal(first.name, 'sky.png')
@@ -566,6 +596,7 @@ test('a different picture with the same name is kept beside the first, never ove
 test('an upload is stored under the format its bytes show, not the name it claims', async () => {
   const { backgrounds, route, cleanup } = await start()
   try {
+    await clearBackgrounds(backgrounds)
     // A browser-reported name and content type are both the caller's word.
     const body = JSON.parse((await request(route, '/dsh-custom-theme/backgrounds?name=holiday.gif', 'POST', pngBytes('real'))).body)
     assert.equal(body.name, 'holiday.png')
@@ -578,6 +609,7 @@ test('an upload is stored under the format its bytes show, not the name it claim
 test('an upload cannot name a path outside the background directory', async () => {
   const { backgrounds, route, cleanup } = await start()
   try {
+    await clearBackgrounds(backgrounds)
     for (const [index, name] of ['..%2F..%2Fevil.png', '..%5C..%5Cevil.png', '%2Fabs%2Fevil.png'].entries()) {
       const body = JSON.parse((await request(route, `/dsh-custom-theme/backgrounds?name=${name}`, 'POST', pngBytes(`x${index}`))).body)
       // Only the last segment survives as the name; the traversal is gone. The three
@@ -595,6 +627,7 @@ test('an upload cannot name a path outside the background directory', async () =
 test('refuses an upload that is no picture, empty, or too large', async () => {
   const { backgrounds, route, cleanup } = await start()
   try {
+    await clearBackgrounds(backgrounds)
     const notImage = await request(route, '/dsh-custom-theme/backgrounds?name=x.png', 'POST', Buffer.from('<html><body>hi', 'utf8'))
     assert.equal(notImage.status, 415)
 

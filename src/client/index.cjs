@@ -225,8 +225,10 @@ module.exports = {
     if (saved !== '') {
       theme.applyTheme(saved).then((applied) => {
         if (!applied) {
-          ctx.logger.warn('dsh-custom-theme: saved theme %s is missing', saved)
-          writeSaved('')
+          // Keep the selection: a failed fetch may be transient (host still starting,
+          // temporary network error) or the theme may be restored before the next boot.
+          // Clearing it here would silently lose the user's choice on one bad request.
+          ctx.logger.warn('dsh-custom-theme: saved theme %s could not be applied; keeping the selection', saved)
           backgrounds.applyBackgroundsWhenReady(savedBackgrounds)
           return
         }

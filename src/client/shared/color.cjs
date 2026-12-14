@@ -21,20 +21,51 @@ function rgbOf(color) {
   return `rgb(${color[0]},${color[1]},${color[2]})`
 }
 
+/** One `color(srgb ...)` channel, as a number (0–1) or a percentage, to 0–255. */
+function srgbChannel(text) {
+  if (text.endsWith('%')) {
+    const value = Number(text.slice(0, -1))
+    return Number.isFinite(value) ? (Math.min(100, Math.max(0, value)) * 255) / 100 : null
+  }
+  const value = Number(text)
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) * 255 : null
+}
+
+/** One alpha, as a number (0–1) or a percentage, to 0–1. */
+function alphaChannel(text) {
+  if (text === undefined) return 1
+  const raw = text.endsWith('%') ? Number(text.slice(0, -1)) / 100 : Number(text)
+  return Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : null
+}
+
 /**
- * Parse the `rgb()`/`rgba()` form `getComputedStyle` returns, including its
- * alpha, so a fully transparent surface can be told from a painted one.
+ * Parse the colour forms `getComputedStyle` returns, including alpha, so a fully
+ * transparent surface can be told from a painted one.
+ *
+ * Besides the classic `rgb()`/`rgba()` forms, Chromium reports modern colour syntaxes
+ * such as `color(srgb 0.0470588 0.109804 0.243137 / 0.6)` — the form the shell's
+ * `color-mix()` panel colours compute to. Those channels are 0–1 (or percentages),
+ * unlike the 0–255 channels of `rgb()`.
  */
 function parseColor(value) {
-  const match = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?\s*\)$/u
-    .exec(typeof value === 'string' ? value : '')
-  if (match === null) return null
-  return {
-    r: Number(match[1]),
-    g: Number(match[2]),
-    b: Number(match[3]),
-    a: match[4] === undefined ? 1 : Number(match[4]),
+  const text = typeof value === 'string' ? value.trim() : ''
+  const rgb = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?\s*\)$/u.exec(text)
+  if (rgb !== null) {
+    return {
+      r: Number(rgb[1]),
+      g: Number(rgb[2]),
+      b: Number(rgb[3]),
+      a: rgb[4] === undefined ? 1 : Math.min(1, Math.max(0, Number(rgb[4]))),
+    }
   }
+  const srgb = /^color\(\s*srgb\s+([\d.]+%?)\s+([\d.]+%?)\s+([\d.]+%?)(?:\s*\/\s*([\d.]+%?))?\s*\)$/u.exec(text)
+  if (srgb === null) return null
+  const r = srgbChannel(srgb[1])
+  const g = srgbChannel(srgb[2])
+  const b = srgbChannel(srgb[3])
+  const a = alphaChannel(srgb[4])
+  if (r === null || g === null || b === null || a === null) return null
+  return { r: Math.round(r), g: Math.round(g), b: Math.round(b), a }
 }
 
 /**
