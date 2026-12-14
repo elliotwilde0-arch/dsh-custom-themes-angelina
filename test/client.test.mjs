@@ -407,13 +407,25 @@ test('a painted zone takes the shell’s own rules and fades out of the picture'
   // card, terminal block and question panel that renders inside a reply.
   assert.ok(conversationCss.includes('[class*="_centerCol"] [class*="_header"]:has([class*="_titleRow"]) { border-color: transparent !important; }'),
     `the conversation header's rule was left over the picture: ${conversationCss}`)
-  // The seat's dark gradient is cleared so a custom background picture shows through without
-  // an opaque block, and the scroll container is offset by the composer height so messages do
-  // not run underneath the input box.
+  // The shell's sticky composer seat paints a solid gradient over the picture. Pin the seat
+  // below the transcript and reserve its height with a scroll-body margin instead, so the
+  // bottom strip shows the picture itself and no message scrolls behind the input.
   assert.ok(conversationCss.includes('[class*="_composerSeat"] { background: none; background-image: none !important; }'),
-    `the composer's gradient was left over a picture: ${conversationCss}`)
-  assert.ok(conversationCss.includes('margin-bottom: var(--dsh-composer-height'),
-    `the transcript was not offset above the composer: ${conversationCss}`)
+    `the composer fade was left over the picture: ${conversationCss}`)
+  assert.ok(conversationCss.includes('[class*="_composerSeat"] { position: absolute; bottom: 0; left: 0; right: 0; background: none; background-image: none !important; }'),
+    `the active composer was not pinned to the conversation floor: ${conversationCss}`)
+  assert.ok(conversationCss.includes('[class*="_scrollBody"] { position: static; margin-bottom: var(--dsh-composer-height, 140px) !important; }'),
+    `the scroll container was not cleared of the composer: ${conversationCss}`)
+  assert.ok(conversationCss.includes('[data-dsh-market-root] { --dshm-sticky-bg: transparent; --dshm-stuck-bg: transparent !important; }'),
+    `the market plugin's sticky header kept its mask over the picture: ${conversationCss}`)
+  assert.ok(conversationCss.includes('[data-discover-toolbar] > [class*="_search"] { background: transparent; background-image: none !important; }'),
+    `the plugin market search field kept its opaque background over the picture: ${conversationCss}`)
+  assert.ok(conversationCss.includes('[data-dsh-market-root] [class*="_searchInput"] { background: transparent; background-image: none !important; }'),
+    `the market plugin's search field kept its opaque background over the picture: ${conversationCss}`)
+  assert.ok(conversationCss.includes('[data-dsh-market-root] [class*="_stickyHead"] { -webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25) !important; }'),
+    `the market plugin's sticky header did not frost the picture behind it: ${conversationCss}`)
+  assert.ok(conversationCss.includes('[data-dsh-market-root] [data-dshm-stuck="true"] { -webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25) !important; }'),
+    `a pinned market row did not frost the picture behind it: ${conversationCss}`)
   assert.ok(!conversationCss.includes('_treeBody'), 'the sidebar fade was written for a zone with no picture')
   conversation.dispose()
 
@@ -423,7 +435,10 @@ test('a painted zone takes the shell’s own rules and fades out of the picture'
   assert.ok(spreadCss.includes('[class*="_treeBody"] > [class*="_fade"]'), `a spread picture left the workspace list fade: ${spreadCss}`)
   assert.ok(spreadCss.includes('[class*="_header"]:has([class*="_titleRow"])'), `a spread picture left the conversation header's rule: ${spreadCss}`)
   assert.ok(spreadCss.includes('[class*="_composerSeat"] { background: none; background-image: none !important; }'),
-    `a spread picture left the composer with its dark gradient: ${spreadCss}`)
+    `a spread picture left the composer fade over the picture: ${spreadCss}`)
+  assert.ok(spreadCss.includes('--dshm-sticky-bg: transparent'), `a spread picture left the market sticky header opaque: ${spreadCss}`)
+  assert.ok(spreadCss.includes('[data-discover-toolbar] > [class*="_search"]'), `a spread picture left the plugin market search field opaque: ${spreadCss}`)
+  assert.ok(spreadCss.includes('[data-dsh-market-root] [class*="_searchInput"]'), `a spread picture left the market plugin's search field opaque: ${spreadCss}`)
   spread.dispose()
 })
 
@@ -438,6 +453,10 @@ test('a zone nested inside another writes its own fill instead of stacking it', 
   // The seat sits inside the panel, so that picture is already behind it: a second copy of the
   // same image would read stronger than the opacity the user asked for.
   assert.equal(seat.getAttribute('data-dct-layer'), null, 'the nested zone painted a second copy of the same picture')
+  // The seat is static in the hero phase. Painting must not latch a `position: relative`
+  // override onto it, or the active phase can no longer pin it below the transcript.
+  assert.equal(seat.style.getPropertyValue('position'), '',
+    `painting the composer seat wrote inline positioning that overrides its phase layout: ${seat.style.getPropertyValue('position')}`)
 
   // Two 91% fills composite to 99% — the near-black block over the picture — so the inner
   // fill is written for the two of them to come to the configured 91% together, which for

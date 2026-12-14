@@ -373,7 +373,16 @@ module.exports = function (deps) {
         // ancestor, so a static surface would let the picture escape the element it is
         // meant to fill. This only ever runs on a static surface: one that is already
         // positioned keeps the containing block its own descendants already use.
-        if (getComputedStyle(surface).position === 'static') setZoneProperty(surface, 'position', 'relative')
+        //
+        // The composer seat is the exception: its position belongs to the shell's phase
+        // rules and to the zone chrome that pins it below the transcript. The seat is
+        // static in the hero phase, so writing inline `position: relative !important` here
+        // would stick and beat the active phase's absolute/sticky geometry, leaving the
+        // composer in the transcript flow. Its chrome supplies a containing block when it
+        // needs one and `position: absolute` in the active phase.
+        if (!surface.hasAttribute('data-composer-seat') && getComputedStyle(surface).position === 'static') {
+          setZoneProperty(surface, 'position', 'relative')
+        }
       }
       // The colour the fill was built from, recorded so tooling and tests can read the
       // basis. `basis` was captured before the fill above overrode the element's own
