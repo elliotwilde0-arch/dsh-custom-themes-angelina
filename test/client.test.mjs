@@ -593,6 +593,23 @@ test('the whole-window picture reaches the zones the frame covers', () => {
   booted.dispose()
 })
 
+test('plugin pages drop the wallpaper for a solid surface, conversations keep it', () => {
+  const picture = { name: 'bg.jpg', opacity: 0.25, panelOpacity: 91, blur: 16, size: 'cover', position: 'center' }
+  const booted = boot({ backgrounds: { global: picture } })
+  const css = sheetCss(booted, 'background-layer')
+  // The rule is self-conditioning: it only matches a painted centre column that hosts the
+  // plugin page bar or the market root, so a conversation's wallpaper is never touched.
+  assert.ok(css.includes('[class*="_centerCol"][data-dct-layer]:has([class*="_pageBar"])'),
+    'the plugin-manager solid rule is missing from the layer sheet')
+  assert.ok(css.includes('[class*="_centerCol"][data-dct-layer]:has([data-dsh-market-root])'),
+    'the standalone-market solid rule is missing from the layer sheet')
+  assert.ok(css.includes('background-color: var(--dsw-alias-bg-base) !important'),
+    'the plugin-page surface is not forced opaque')
+  assert.ok(/:has\(\[data-dsh-market-root\]\)::before \{[^}]*display: none !important/u.test(css),
+    'the plugin-page picture layer is not dropped')
+  booted.dispose()
+})
+
 test('the window bar never becomes a stacking context the shell’s own popovers get trapped in', () => {
   const picture = { name: 'bg.jpg', opacity: 0.25, panelOpacity: 94, blur: 4, size: 'cover', position: 'center' }
   const booted = boot({ backgrounds: { windowbar: picture } })
